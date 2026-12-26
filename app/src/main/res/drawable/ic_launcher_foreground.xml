@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GX6 Cam launcher foreground: green lens ring, red core, on near-black.
+     Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#16181D"
+        android:pathData="M22,34 h64 a8,8 0 0 1 8,8 v32 a8,8 0 0 1 -8,8 h-64 a8,8 0 0 1 -8,-8 v-32 a8,8 0 0 1 8,-8 z" />
+    <path android:fillColor="#E31B23"
+        android:pathData="M40,34 l5,-8 h18 l5,8 z" />
+    <path android:fillColor="#2FA97C"
+        android:pathData="M54,40 a18,18 0 1,0 0.001,0 z M54,47 a11,11 0 1,1 -0.001,0 z" />
+    <path android:fillColor="#E31B23"
+        android:pathData="M54,50 a4.5,4.5 0 1,0 0.001,0 z" />
+    <path android:fillColor="#F5F7FA"
+        android:pathData="M82,42 a3,3 0 1,0 0.001,0 z" />
+</vector>

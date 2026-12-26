@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paths GxFileProvider may serve (full-quality originals only).
+     Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
+<paths>
+    <external-files-path name="gx6_media" path="." />
+    <files-path name="gx6_internal" path="." />
+    <cache-path name="gx6_cache" path="." />
+</paths>

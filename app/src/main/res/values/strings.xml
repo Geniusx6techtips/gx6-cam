@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GX6 Cam strings. Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
+<resources>
+    <string name="app_name">GX6 Cam</string>
+    <string name="tagline">Full quality. Share anywhere.</string>
+    <string name="credit">GX6 Cam by GeniusX6 (Adhip Pandey) — free, unlimited</string>
+    <string name="mode_photo">Photo</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_portrait">Portrait</string>
+    <string name="mode_night">Night</string>
+    <string name="share_full_quality">Share full quality via…</string>
+    <string name="permission_title">Camera permission needed</string>
+    <string name="permission_body">GX6 Cam shoots at your phone\'s full native quality, so it needs the camera. Microphone is only for video sound — photos work without it. Nothing leaves your phone unless you tap Share.</string>
+    <string name="permission_grant">Grant permission</string>
+    <string name="permission_settings">Open app settings</string>
+</resources>
