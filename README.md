@@ -8,7 +8,7 @@ upload. No in-app-camera preview recording, no recompression by GX6 Cam.
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
-## Features (v1.0)
+## Features (v1.1)
 
 - Native Kotlin + Camera2, zero dependencies (no CameraX/AndroidX), ~900 KB APK
 - Dark GX UI (red / green / black), TextureView preview at the highest
@@ -16,7 +16,15 @@ no watermarks, no feature locks.
   phone can't run max preview + max capture together — capture stays full size)
 - Photo at maximum JPEG size; video at 4K (3840×2160, up to ~45 Mbps)
   where supported, otherwise the camera's largest size, H.264 + AAC audio
-- Modes: **Photo · Video · Portrait · Night**
+- Clean minimal viewfinder (original GX6 design): top icons
+  (flash/HDR/grid/colour/settings), **lens pills**, mode carousel,
+  big shutter, gallery thumbnail, flip — everything else in Settings
+- **Lens scan**: finds every real physical lens, starts on the best
+  main lens (1x), pills (.6/2/3/5…) switch to the actual ultra-wide /
+  tele hardware; honest fallback if a phone blocks direct access
+- Modes: **Slo-mo · Video · Photo · Portrait · Night**
+  - *Slo-mo* = real constrained high-speed capture (120/240 fps)
+    where the lens supports it, else 60 fps — the app says which
   - *Portrait* = Natural colour profile + centre 4:5 crop guide and crop.
     Honest: no synthetic background blur.
   - *Night* = ~1/10s exposure with ISO capped at 800 on phones that expose
@@ -30,8 +38,8 @@ no watermarks, no feature locks.
   photos (`colour/ColourProfiles.kt`). Native saves the sensor JPEG
   byte-for-byte. Video records native colour (MediaRecorder has no
   colour-matrix stage without a GL pipeline; not faked).
-- Gallery strip of recent captures (tap = view, long-press = share) and a
-  Share button that sends the full-quality original via FileProvider
+- Gallery thumbnail of the last capture (tap = view, long-press =
+  share full-quality original via FileProvider)
 - Saves to `DCIM/GX6Cam` / `Movies/GX6Cam` in the gallery; the share
   original lives in the app folder and is served read-only
 - Settings: colour profile, photo quality (100/95/88), video quality
@@ -126,7 +134,7 @@ No Gradle/Android Studio needed — JDK 17 + Kotlin + Android SDK 34:
 
 In this workspace the script defaults to `../.toolchains/`; elsewhere set
 `JAVA_HOME`, `KOTLINC` and `ANDROID_SDK_ROOT`. Gradle files are included
-for Android Studio (`com.geniusx6.gx6cam`, version 1.0, code 1, minSdk 26,
+for Android Studio (`com.geniusx6.gx6cam`, version 1.1, code 2, minSdk 26,
 targetSdk 34).
 
 Release signing: see `SIGNING.md`.

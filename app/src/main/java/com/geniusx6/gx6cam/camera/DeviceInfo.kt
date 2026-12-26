@@ -34,8 +34,27 @@ data class CameraCaps(
     val aeCompensationRange: android.util.Range<Int>?,
     val aeCompensationStep: android.util.Rational?,
     val maxAfRegions: Int,
-    val maxAeRegions: Int
+    val maxAeRegions: Int,
+    val physicalIds: Set<String> = emptySet(),
+    val parentId: String? = null,
+    val sensorWidthMm: Float = 0f,
+    val sensorHeightMm: Float = 0f,
+    val equivFocalMm: Float = 0f,
+    val hdrScene: Boolean = false,
+    val highSpeedMaxFps: Int = 0,
+    val highSpeedSizes: List<Size> = emptyList()
 ) {
+    val isPhysical: Boolean get() = parentId != null
+    fun toCandidate(): LensCandidate = LensCandidate(
+        cameraId = cameraId, parentId = parentId,
+        isFront = facing == CameraMetadata.LENS_FACING_FRONT,
+        isLogical = logicalMulti,
+        focalMm = focalLengths.firstOrNull() ?: 0f,
+        equivMm = equivFocalMm,
+        sensorAreaMm2 = sensorWidthMm * sensorHeightMm,
+        jpegMp = maxJpeg?.let { it.width.toLong() * it.height / 1_000_000f } ?: 0f,
+        hasOis = hasOis, hardwareLevel = hardwareLevel
+    )
     val facingLabel: String
         get() = when (facing) {
             CameraMetadata.LENS_FACING_FRONT -> "Front"
@@ -78,19 +97,42 @@ object DeviceInfo {
 
     fun androidLabel(): String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
 
-    /** All cameras with their capabilities, back cameras first. */
-    fun cameras(manager: CameraManager): List<CameraCaps> =
-        manager.cameraIdList.mapNotNull { id ->
-            try { caps(manager, id) } catch (_: Exception) { null }
-        }.sortedBy { if (it.facing == CameraMetadata.LENS_FACING_BACK) 0 else 1 }
+    /**
+     * Scan the phone: every logical camera plus every real physical lens
+     * behind it (ultra-wide / main / tele), back cameras first.
+     */
+    fun cameras(manager: CameraManager): List<CameraCaps> {
+        val out = mutableListOf<CameraCaps>()
+        for (id in manager.cameraIdList) {
+            val logical = try { caps(manager, id) } catch (_: Exception) { null } ?: continue
+            out += logical
+            for (physicalId in logical.physicalIds) {
+                if (out.any { it.cameraId == physicalId }) continue
+                try { out += caps(manager, physicalId, parentId = id) } catch (_: Exception) {}
+            }
+        }
+        return out.sortedBy { if (it.facing == CameraMetadata.LENS_FACING_BACK) 0 else 1 }
+    }
 
-    fun caps(manager: CameraManager, cameraId: String): CameraCaps {
+    fun caps(manager: CameraManager, cameraId: String, parentId: String? = null): CameraCaps {
         val c = manager.getCameraCharacteristics(cameraId)
         val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         fun largest(sizes: Array<Size>?): Size? =
             sizes?.maxByOrNull { it.width.toLong() * it.height }
         val capsArr = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
         val oisModes = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+        val physicalIds = if (android.os.Build.VERSION.SDK_INT >= 28)
+            try { c.physicalCameraIds ?: emptySet() } catch (_: Exception) { emptySet() }
+        else emptySet()
+        val sensorSize = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val focals = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: floatArrayOf()
+        val sceneModes = c.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf()
+        val hsSizes = try { map?.highSpeedVideoSizes?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
+        val hsMaxFps = hsSizes.maxOfOrNull { size ->
+            try {
+                map?.getHighSpeedVideoFpsRangesFor(size)?.maxOfOrNull { it.upper } ?: 0
+            } catch (_: Exception) { 0 }
+        } ?: 0
         return CameraCaps(
             cameraId = cameraId,
             facing = c.get(CameraCharacteristics.LENS_FACING) ?: CameraMetadata.LENS_FACING_BACK,
@@ -113,7 +155,16 @@ object DeviceInfo {
             aeCompensationRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE),
             aeCompensationStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP),
             maxAfRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0,
-            maxAeRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
+            maxAeRegions = c.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0,
+            physicalIds = physicalIds,
+            parentId = parentId,
+            sensorWidthMm = sensorSize?.width ?: 0f,
+            sensorHeightMm = sensorSize?.height ?: 0f,
+            equivFocalMm = LensScanner.equivFocalMm(
+                focals.firstOrNull() ?: 0f, sensorSize?.width ?: 0f, sensorSize?.height ?: 0f),
+            hdrScene = sceneModes.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR),
+            highSpeedMaxFps = hsMaxFps,
+            highSpeedSizes = hsSizes
         )
     }
 
@@ -147,6 +198,8 @@ object DeviceInfo {
         if (caps.hasOis) feats += "OIS"
         if (caps.manualSensor) feats += "manual sensor (Night)"
         if (caps.rawCapable) feats += "RAW capable"
+        if (caps.hdrScene) feats += "HDR scene"
+        if (caps.highSpeedMaxFps > 60) feats += "slo-mo ${caps.highSpeedMaxFps}fps"
         sb.append(if (feats.isEmpty()) "No flash / OIS / manual sensor reported"
                   else feats.joinToString(" · "))
         return sb.toString()

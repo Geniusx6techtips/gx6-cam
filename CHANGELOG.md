@@ -2,6 +2,22 @@
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
 
+## 1.1 — 2026-12-27
+
+Clean viewfinder redesign (original GX6 design, iPhone-inspired layout,
+no Apple assets): slim top icon bar (flash / HDR / grid / colour /
+settings), lens pills, mode carousel
+SLO-MO · VIDEO · PHOTO · PORTRAIT · NIGHT, big shutter, gallery
+thumbnail, flip. The app now scans every real physical lens on the
+phone, starts on the best main lens as 1x, and maps .6 / 2 / 3 / 5
+pills to the actual ultra-wide/tele hardware (logical main for 1x,
+honest fallback if a phone refuses direct physical access). HDR scene
+toggle where the lens supports it; SLO-MO uses real constrained
+high-speed capture (120/240 fps) where supported, else 60 fps and
+says so. Settings sheet reorganised: lenses, controls (HDR/grid/WB/EV),
+colour, quality, device scan. Lens logic unit-tested
+(`tests/LensScannerTest.kt`).
+
 ## 1.0 — 2026-12-27
 
 First release.

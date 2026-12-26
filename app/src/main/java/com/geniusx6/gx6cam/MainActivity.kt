@@ -75,6 +75,8 @@ import android.widget.TextView
 import android.widget.Toast
 import com.geniusx6.gx6cam.camera.CameraCaps
 import com.geniusx6.gx6cam.camera.DeviceInfo
+import com.geniusx6.gx6cam.camera.LensOption
+import com.geniusx6.gx6cam.camera.LensScanner
 import com.geniusx6.gx6cam.colour.ColourProfiles
 import com.geniusx6.gx6cam.ui.CameraOverlayView
 import com.geniusx6.gx6cam.ui.Gx
@@ -94,7 +96,7 @@ import kotlin.math.min
 
 class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
-    private enum class Mode { PHOTO, VIDEO, PORTRAIT, NIGHT }
+    private enum class Mode { SLOMO, VIDEO, PHOTO, PORTRAIT, NIGHT }
     private enum class FlashMode { OFF, AUTO, ON }
 
     // ---- settings (persisted) ----
@@ -105,23 +107,24 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var gridOn = false
     private var wbLocked = false
     private var flashMode = FlashMode.OFF
+    private var hdrOn = true
 
     // ---- UI ----
     private lateinit var textureView: TextureView
     private lateinit var overlay: CameraOverlayView
     private lateinit var statusPill: TextView
     private lateinit var zoomPill: TextView
-    private lateinit var deviceChip: TextView
-    private lateinit var flashChip: TextView
-    private lateinit var gridChip: TextView
-    private lateinit var wbChip: TextView
-    private lateinit var profileChip: TextView
-    private lateinit var evSlider: SeekBar
-    private lateinit var evValue: TextView
-    private lateinit var galleryStrip: LinearLayout
-    private lateinit var galleryScroll: HorizontalScrollView
+    private lateinit var flashIcon: TextView
+    private lateinit var hdrIcon: TextView
+    private lateinit var gridIcon: TextView
+    private lateinit var profileIcon: TextView
+    private var evSlider: SeekBar? = null
+    private var evValue: TextView? = null
+    private lateinit var galleryThumb: ImageView
     private lateinit var shutterInner: View
-    private lateinit var shareChip: TextView
+    private lateinit var lensRow: LinearLayout
+    private lateinit var modeScroll: HorizontalScrollView
+    private val lensPills = mutableMapOf<String, TextView>()
     private lateinit var settingsSheet: FrameLayout
     private lateinit var settingsContent: LinearLayout
     private lateinit var permissionOverlay: FrameLayout
@@ -133,6 +136,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var allCaps: List<CameraCaps> = emptyList()
     private var caps: CameraCaps? = null
     private var useFront = false
+    private var lensOptions: List<LensOption> = emptyList()
+    private var selectedLensId: String? = null
+    private var lensFallbackTried = false
     private var mode = Mode.PHOTO
     private var cameraDevice: CameraDevice? = null
     private var session: CameraCaptureSession? = null
@@ -230,6 +236,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         videoQuality = prefs.getString("videoQuality", "4k_max") ?: "4k_max"
         gridOn = prefs.getBoolean("grid", false)
         wbLocked = prefs.getBoolean("wbLock", false)
+        hdrOn = prefs.getBoolean("hdr", true)
         flashMode = try {
             FlashMode.valueOf(prefs.getString("flash", "OFF") ?: "OFF")
         } catch (_: Exception) { FlashMode.OFF }
@@ -243,12 +250,17 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             .putBoolean("grid", gridOn)
             .putBoolean("wbLock", wbLocked)
             .putString("flash", flashMode.name)
+            .putBoolean("hdr", hdrOn)
             .apply()
     }
 
     // -------------------------------------------------------------------- UI
+    // Clean, minimal viewfinder (original GX6 design): slim icon bar on
+    // top, lens pills + mode carousel + big shutter at the bottom,
+    // everything else lives in the settings sheet. Nothing covers the
+    // scene except translucent black bars.
     private fun buildUi() {
-        val root = FrameLayout(this).apply { setBackgroundColor(Gx.Color.bgDeep) }
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
 
         textureView = TextureView(this).apply { surfaceTextureListener = this@MainActivity }
         root.addView(textureView, FrameLayout.LayoutParams(-1, -1))
@@ -262,70 +274,26 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         root.addView(whiteFlash, FrameLayout.LayoutParams(-1, -1))
 
-        // Top HUD: brand + device, then quick chips.
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gx.Color.glass)
-            setPadding(dp(14), dp(10), dp(14), dp(8))
-        }
-        val brandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
-        brandRow.addView(label("GX", 20f, Gx.Color.brandRedBright, bold = true))
-        brandRow.addView(label("6 ", 20f, Gx.Color.brandGreenBright, bold = true))
-        brandRow.addView(label("CAM", 20f, Gx.Color.textPrimary, bold = true))
-        brandRow.addView(spacer(dp(10)))
-        deviceChip = label(DeviceInfo.deviceLabel(), 12f, Gx.Color.textSecondary).apply {
-            background = rounded(Gx.Color.chip, Gx.Radius.pill, Gx.Color.border)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setOnClickListener { openSettings() }
-        }
-        brandRow.addView(deviceChip)
-        brandRow.addView(spacer(0, weight = 1f))
-        brandRow.addView(chip("⚙ Settings") { openSettings() })
-        top.addView(brandRow)
-
-        val chipRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        flashChip = chip(flashLabel(), flashMode != FlashMode.OFF) { cycleFlash() }
-        gridChip = chip("Grid", gridOn) {
-            gridOn = !gridOn; overlay.showGrid = gridOn; gridChip.setChipState(gridOn); savePrefs()
-        }
-        wbChip = chip("WB Lock", wbLocked) {
-            wbLocked = !wbLocked; wbChip.setChipState(wbLocked); savePrefs(); updatePreview()
-            showStatus(if (wbLocked) "White balance locked" else "White balance auto")
-        }
-        profileChip = chip(profileLabel(), profile != ColourProfiles.Profile.NATIVE) { openSettings() }
-        chipRow.addView(flashChip); chipRow.addView(spacer(dp(8)))
-        chipRow.addView(gridChip); chipRow.addView(spacer(dp(8)))
-        chipRow.addView(wbChip); chipRow.addView(spacer(dp(8)))
-        chipRow.addView(profileChip)
-        top.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chipRow)
+        root.addView(buildTopBar(), FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.TOP
         })
-        root.addView(top, FrameLayout.LayoutParams(-1, -2).apply { gravity = Gravity.TOP })
 
         statusPill = label("", 13f, Gx.Color.textPrimary, bold = true).apply {
-            background = rounded(Gx.Color.glassPanel, Gx.Radius.pill, Gx.Color.border)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            visibility = View.GONE
-        }
-        root.addView(statusPill, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(118)
-        })
-
-        zoomPill = label("1.0×", 14f, Gx.Color.textPrimary, bold = true).apply {
-            background = rounded(Gx.Color.glassPanel, Gx.Radius.pill, Gx.Color.brandGreen)
+            background = rounded(0xB3000000.toInt(), Gx.Radius.pill, 0x33FFFFFF)
             setPadding(dp(14), dp(7), dp(14), dp(7))
             visibility = View.GONE
         }
+        root.addView(statusPill, FrameLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(64)
+        })
+
+        zoomPill = label("1.0×", 13f, Gx.Color.textPrimary, bold = true).apply {
+            background = rounded(0xB3000000.toInt(), Gx.Radius.pill, 0x33FFFFFF)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+        }
         root.addView(zoomPill, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bottomMargin = dp(256)
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bottomMargin = dp(196)
         })
 
         root.addView(buildBottomBar(), FrameLayout.LayoutParams(-1, -2).apply {
@@ -341,88 +309,152 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         setContentView(root)
         applyPreviewProfile()
         refreshModeUi()
+        refreshTopIcons()
+    }
+
+    /** Small circular top-bar icon; active = GX green, inactive = dim white. */
+    private fun topIcon(glyph: String, desc: String, onClick: () -> Unit): TextView =
+        label(glyph, 15f, Gx.Color.textPrimary, bold = true).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0x59000000)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            gravity = Gravity.CENTER
+            isClickable = true; isFocusable = true
+            contentDescription = desc
+            setOnClickListener { onClick() }
+        }
+
+    private fun styleTopIcon(icon: TextView, active: Boolean, activeColor: Int = Gx.Color.brandGreenBright) {
+        icon.setTextColor(if (active) activeColor else 0xB3FFFFFF.toInt())
+    }
+
+    private fun buildTopBar(): LinearLayout {
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0x66000000)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        flashIcon = topIcon("⚡", "Flash") { cycleFlash() }
+        hdrIcon = topIcon("HDR", "HDR") { toggleHdr() }.apply { textSize = 11f }
+        gridIcon = topIcon("▦", "Grid") {
+            gridOn = !gridOn; overlay.showGrid = gridOn; savePrefs(); refreshTopIcons()
+        }
+        profileIcon = topIcon("◐", "Colour profile") { cycleProfile() }
+        top.addView(flashIcon); top.addView(spacer(dp(6)))
+        top.addView(hdrIcon); top.addView(spacer(dp(6)))
+        top.addView(gridIcon); top.addView(spacer(dp(6)))
+        top.addView(profileIcon)
+        top.addView(spacer(0, weight = 1f))
+        // Tiny brand mark — the only branding in the viewfinder.
+        top.addView(label("GX", 13f, Gx.Color.brandRedBright, bold = true))
+        top.addView(label("6", 13f, Gx.Color.brandGreenBright, bold = true))
+        top.addView(spacer(dp(10)))
+        top.addView(topIcon("⚙", "Settings") { openSettings() })
+        return top
+    }
+
+    private fun refreshTopIcons() {
+        if (!::flashIcon.isInitialized) return
+        flashIcon.text = when (flashMode) {
+            FlashMode.OFF -> "⚡̸"; FlashMode.AUTO -> "⚡A"; FlashMode.ON -> "⚡"
+        }
+        styleTopIcon(flashIcon, flashMode != FlashMode.OFF, Gx.Color.warning)
+        styleTopIcon(hdrIcon, hdrOn)
+        styleTopIcon(gridIcon, gridOn)
+        styleTopIcon(profileIcon, effectiveProfile() != ColourProfiles.Profile.NATIVE)
+        profileIcon.contentDescription = "Colour profile: ${profileLabel()}"
+    }
+
+    private fun toggleHdr() {
+        hdrOn = !hdrOn; savePrefs(); refreshTopIcons(); updatePreview()
+        showStatus(when {
+            !hdrOn -> "HDR off"
+            caps?.hdrScene == true -> "HDR on"
+            else -> "HDR on — this lens reports no HDR scene, tone profile still applies"
+        })
+    }
+
+    private fun cycleProfile() {
+        profile = when (profile) {
+            ColourProfiles.Profile.NATURAL -> ColourProfiles.Profile.VIVID
+            ColourProfiles.Profile.VIVID -> ColourProfiles.Profile.NATIVE
+            ColourProfiles.Profile.NATIVE -> ColourProfiles.Profile.NATURAL
+        }
+        savePrefs(); applyPreviewProfile(); refreshTopIcons()
+        showStatus("Colour: ${profileLabel()}" +
+            if (mode == Mode.PORTRAIT) " (Portrait shoots Natural)" else "")
     }
 
     private fun buildBottomBar(): LinearLayout {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Gx.Color.glass)
-            setPadding(dp(14), dp(8), dp(14), dp(14))
+            setBackgroundColor(0xD9000000.toInt())
+            setPadding(0, dp(6), 0, dp(16))
         }
 
-        // Gallery strip: most recent captures, tap = view, long-press = share.
-        galleryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        galleryScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(galleryStrip)
-            visibility = View.GONE
-        }
-        bottom.addView(galleryScroll, LinearLayout.LayoutParams(-1, dp(58)))
-
-        // Exposure compensation.
-        val evRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
-        evRow.addView(label("EV", 12f, Gx.Color.textMuted, bold = true))
-        evSlider = SeekBar(this).apply {
-            max = 12; progress = 6
-            progressTintList = ColorStateList.valueOf(Gx.Color.brandGreenBright)
-            thumbTintList = ColorStateList.valueOf(Gx.Color.brandRedBright)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    val range = caps?.aeCompensationRange ?: return
-                    evSteps = (range.lower + p).coerceIn(range.lower, range.upper)
-                    evValue.text = evLabel()
-                    updatePreview()
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-        }
-        evRow.addView(evSlider, LinearLayout.LayoutParams(0, -2, 1f))
-        evValue = label("+0.0", 12f, Gx.Color.textSecondary, bold = true)
-        evRow.addView(evValue)
-        bottom.addView(evRow)
-
-        // Modes.
-        val modeRow = LinearLayout(this).apply {
+        // Lens pills — real physical lenses found by scanning the phone.
+        lensRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(6))
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        bottom.addView(lensRow)
+
+        // Mode carousel: SLO-MO · VIDEO · PHOTO · PORTRAIT · NIGHT
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(90), 0, dp(90), 0)
         }
         for (m in Mode.values()) {
-            val tv = label(modeTitle(m), 14f, Gx.Color.textMuted, bold = false).apply {
-                setPadding(dp(6), dp(10), dp(6), dp(10))
+            val tv = label(modeTitle(m), 12f, 0x99FFFFFF.toInt(), bold = false).apply {
+                letterSpacing = 0.08f
+                setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true; isFocusable = true
+                contentDescription = modeTitle(m)
                 setOnClickListener { selectMode(m) }
             }
             modeLabels[m] = tv
-            modeRow.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+            modeRow.addView(tv)
         }
-        bottom.addView(modeRow)
+        modeScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(modeRow)
+        }
+        bottom.addView(modeScroll, LinearLayout.LayoutParams(-1, -2))
 
-        // Share | shutter | flip.
+        // Gallery thumbnail | big shutter | flip.
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(28), dp(8), dp(28), 0)
         }
-        val left = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        val left = FrameLayout(this)
+        galleryThumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(0xFF1A1A1C.toInt(), 10, 0x66FFFFFF)
+            clipToOutline = true
+            contentDescription = "Last capture — tap to view, long-press to share"
+            isClickable = true; isFocusable = true
+            setOnClickListener {
+                val f = lastCapture
+                if (f != null && f.exists()) viewFile(f)
+                else showStatus("No captures yet — take a photo first")
+            }
+            setOnLongClickListener {
+                val f = lastCapture
+                if (f != null && f.exists()) { shareFile(f); true } else false
+            }
         }
-        shareChip = chip("Share") {
-            val f = lastCapture
-            if (f != null && f.exists()) shareFile(f)
-            else showStatus("Take a photo or video first")
-        }
-        left.addView(shareChip)
-        left.addView(label("full quality", 11f, Gx.Color.textMuted).apply {
-            setPadding(0, dp(3), 0, 0)
+        left.addView(galleryThumb, FrameLayout.LayoutParams(dp(48), dp(48)).apply {
+            gravity = Gravity.CENTER
         })
         controls.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
 
         val shutter = FrameLayout(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0x00000000); setStroke(dp(4), Gx.Color.textPrimary)
+                setColor(0x00000000); setStroke(dp(5), 0xFFFFFFFF.toInt())
             }
             isClickable = true; isFocusable = true
             contentDescription = "Shutter"
@@ -431,24 +463,73 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         shutterInner = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Gx.Color.brandRed)
+                setColor(0xFFFFFFFF.toInt())
             }
         }
-        shutter.addView(shutterInner, FrameLayout.LayoutParams(dp(58), dp(58)).apply {
+        shutter.addView(shutterInner, FrameLayout.LayoutParams(dp(64), dp(64)).apply {
             gravity = Gravity.CENTER
         })
-        controls.addView(shutter, LinearLayout.LayoutParams(dp(76), dp(76)))
+        controls.addView(shutter, LinearLayout.LayoutParams(dp(80), dp(80)))
 
-        val right = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-        }
-        right.addView(chip("Flip ⟲") { switchCamera() })
-        right.addView(label("front / back", 11f, Gx.Color.textMuted).apply {
-            setPadding(0, dp(3), 0, 0)
+        val right = FrameLayout(this)
+        right.addView(topIcon("⟲", "Flip camera") { switchCamera() }.apply {
+            textSize = 19f
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48)).apply {
+                gravity = Gravity.CENTER
+            }
         })
         controls.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
         bottom.addView(controls)
         return bottom
+    }
+
+    /** Rebuild lens pills from the latest phone scan. */
+    private fun refreshLensPills() {
+        if (!::lensRow.isInitialized) return
+        runOnUiThread {
+            lensRow.removeAllViews()
+            lensPills.clear()
+            if (lensOptions.size <= 1) {
+                lensRow.visibility = View.GONE
+                return@runOnUiThread
+            }
+            lensRow.visibility = View.VISIBLE
+            lensOptions.forEachIndexed { index, option ->
+                if (index > 0) lensRow.addView(spacer(dp(8)))
+                val active = option.cameraId == caps?.cameraId ||
+                    (caps == null && option.isMain)
+                val pill = label(option.label, 12f,
+                    if (active) 0xFF000000.toInt() else 0xE6FFFFFF.toInt(), bold = true).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(if (active) 0xFFFFFFFF.toInt() else 0x73000000)
+                    }
+                    gravity = Gravity.CENTER
+                    isClickable = true; isFocusable = true
+                    contentDescription = "Lens ${option.label}x" +
+                        if (option.isMain) " main" else ""
+                    setOnClickListener { selectLens(option) }
+                }
+                lensPills[option.cameraId] = pill
+                lensRow.addView(pill, LinearLayout.LayoutParams(dp(38), dp(38)))
+            }
+        }
+    }
+
+    private fun selectLens(option: LensOption) {
+        if (recording) { showStatus("Stop recording first"); return }
+        if (option.cameraId == caps?.cameraId) {
+            // Tapping the active main lens resets pinch zoom to 1x.
+            if (zoom > 1.01f) { zoom = 1f; updatePreview(); showStatus("${option.label}×") }
+            return
+        }
+        selectedLensId = option.cameraId
+        lensFallbackTried = false
+        zoom = 1f; afRegions = null; aeRegions = null; retryLowPreview = false
+        showStatus("${option.label}× lens" +
+            if (option.equivMm > 0f) " · ${option.equivMm.toInt()}mm" else "")
+        closeCamera()
+        openCamera()
     }
 
     private fun spacer(widthDp: Int, weight: Float = 0f): View =
@@ -458,12 +539,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         }
 
     private fun modeTitle(m: Mode): String = when (m) {
-        Mode.PHOTO -> "Photo"; Mode.VIDEO -> "Video"
-        Mode.PORTRAIT -> "Portrait"; Mode.NIGHT -> "Night"
+        Mode.SLOMO -> "SLO-MO"; Mode.VIDEO -> "VIDEO"; Mode.PHOTO -> "PHOTO"
+        Mode.PORTRAIT -> "PORTRAIT"; Mode.NIGHT -> "NIGHT"
     }
 
+    private fun isVideoLike(m: Mode = mode): Boolean = m == Mode.VIDEO || m == Mode.SLOMO
+    private fun slomoFps(): Int = (caps?.highSpeedMaxFps ?: 0).coerceIn(0, 240)
+
     private fun flashLabel(): String = when (flashMode) {
-        FlashMode.OFF -> "Flash Off"; FlashMode.AUTO -> "Flash Auto"; FlashMode.ON -> "Flash On"
+        FlashMode.OFF -> "Flash off"; FlashMode.AUTO -> "Flash auto"; FlashMode.ON -> "Flash on"
     }
 
     private fun profileLabel(): String = when (effectiveProfile()) {
@@ -541,6 +625,93 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         c.addView(label(DeviceInfo.summary(this, caps), 13f, Gx.Color.textSecondary,
             gravity = Gravity.START).apply { setLineSpacing(0f, 1.25f) })
 
+        c.addView(sectionTitle("LENSES ON THIS PHONE — TAP TO SWITCH"))
+        if (lensOptions.isEmpty()) {
+            c.addView(label("Scanning lenses…", 13f, Gx.Color.textMuted,
+                gravity = Gravity.START))
+        } else {
+            for (option in lensOptions) {
+                val active = option.cameraId == caps?.cameraId
+                val name = when {
+                    option.isMain -> "Main lens (best — default)"
+                    option.ratio < 0.85f -> "Ultra-wide"
+                    option.ratio < 1.8f -> "Wide"
+                    else -> "Telephoto"
+                }
+                val detail = "${option.label}× · $name" +
+                    (if (option.equivMm > 0f) " · ${option.equivMm.toInt()}mm" else "") +
+                    (if (option.candidate.jpegMp > 0f)
+                        " · ${option.candidate.jpegMp.toInt()} MP" else "") +
+                    (if (active) "  ● in use" else "")
+                c.addView(chip(detail, active) {
+                    settingsSheet.visibility = View.GONE
+                    selectLens(option)
+                }.apply {
+                    gravity = Gravity.START
+                    val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(6)
+                    layoutParams = lp
+                })
+            }
+            c.addView(label(
+                "GX6 Cam scans every real lens and starts on the best main " +
+                    "lens. Pills in the viewfinder switch lenses instantly.",
+                12f, Gx.Color.textMuted, gravity = Gravity.START
+            ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
+        }
+
+        c.addView(sectionTitle("CONTROLS"))
+        val controlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controlRow.addView(chip("HDR", hdrOn) { toggleHdr(); refreshSettings() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        controlRow.addView(spacer(dp(8)))
+        controlRow.addView(chip("Grid", gridOn) {
+            gridOn = !gridOn; overlay.showGrid = gridOn; savePrefs()
+            refreshTopIcons(); refreshSettings()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        controlRow.addView(spacer(dp(8)))
+        controlRow.addView(chip("WB Lock", wbLocked) {
+            wbLocked = !wbLocked; savePrefs(); updatePreview(); refreshSettings()
+            showStatus(if (wbLocked) "White balance locked" else "White balance auto")
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(controlRow)
+
+        val evRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        evRow.addView(label("EV", 12f, Gx.Color.textMuted, bold = true))
+        val range = caps?.aeCompensationRange
+        evSlider = SeekBar(this).apply {
+            max = if (range != null) max(range.upper - range.lower, 1) else 12
+            progress = if (range != null) evSteps - range.lower else 6
+            progressTintList = ColorStateList.valueOf(Gx.Color.brandGreenBright)
+            thumbTintList = ColorStateList.valueOf(Gx.Color.brandRedBright)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val r = caps?.aeCompensationRange ?: return
+                    evSteps = (r.lower + p).coerceIn(r.lower, r.upper)
+                    evValue?.text = evLabel()
+                    updatePreview()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        evRow.addView(evSlider, LinearLayout.LayoutParams(0, -2, 1f))
+        evValue = label(evLabel(), 12f, Gx.Color.textSecondary, bold = true)
+        evRow.addView(evValue)
+        c.addView(evRow)
+
+        c.addView(chip("Share last capture — full quality", lastCapture != null) {
+            val f = lastCapture
+            if (f != null && f.exists()) shareFile(f)
+            else showStatus("Take a photo or video first")
+        }.apply {
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            layoutParams = lp
+        })
+
         c.addView(sectionTitle("COLOUR PROFILE  (preview + photos)"))
         val profiles = listOf(
             ColourProfiles.Profile.NATURAL to "Natural",
@@ -549,8 +720,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         )
         c.addView(optionRow(profiles.map { it.second to (profile == it.first) }) { i ->
             profile = profiles[i].first; savePrefs(); applyPreviewProfile()
-            profileChip.text = profileLabel()
-            profileChip.setChipState(profile != ColourProfiles.Profile.NATIVE)
+            refreshTopIcons()
             refreshSettings()
         })
         c.addView(label(
@@ -572,7 +742,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         )
         c.addView(optionRow(vids.map { it.second to (videoQuality == it.first) }) { i ->
             videoQuality = vids[i].first; savePrefs(); refreshSettings()
-            if (mode == Mode.VIDEO && !recording) restartSession()
+            if (isVideoLike() && !recording) restartSession()
         })
         c.addView(label(
             "4K Max ≈ 45 Mbps where the camera supports 3840×2160; " +
@@ -583,15 +753,17 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
         c.addView(sectionTitle("HONEST MODES"))
         c.addView(label(
-            "Portrait: Natural profile + centre 4:5 crop. No fake blur.\n" +
+            "Slo-mo: real high-speed capture where the lens supports it " +
+                "(120/240 fps), else 60 fps — the app says which.\n" +
+                "Portrait: Natural profile + centre 4:5 crop. No fake blur.\n" +
                 "Night: longer exposure + capped ISO where the phone allows " +
                 "manual sensor control, else auto + HQ noise reduction.\n" +
-                "Tap to focus/expose · pinch to zoom · EV slider for brightness.",
+                "Tap to focus/expose · pinch to zoom · lens pills switch real lenses.",
             12f, Gx.Color.textMuted, gravity = Gravity.START
         ).apply { setLineSpacing(0f, 1.3f) })
 
         c.addView(label(
-            "GX6 Cam v1.0 by GeniusX6 (Adhip Pandey) — free, unlimited",
+            "GX6 Cam v1.1 by GeniusX6 (Adhip Pandey) — free, unlimited",
             12f, Gx.Color.textSecondary, bold = true
         ).apply { setPadding(0, dp(20), 0, 0) })
     }
@@ -725,13 +897,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun selectMode(newMode: Mode) {
         if (recording) { showStatus("Stop recording first"); return }
         if (newMode == mode) return
-        val wasVideo = mode == Mode.VIDEO
+        val wasVideo = isVideoLike()
         mode = newMode
         refreshModeUi()
         overlay.showPortraitGuide = mode == Mode.PORTRAIT
         applyPreviewProfile()
-        profileChip.text = profileLabel()
+        refreshTopIcons()
         when (mode) {
+            Mode.SLOMO -> showStatus(
+                if (slomoFps() > 60) "Slo-mo · ${slomoFps()} fps where supported"
+                else "Slo-mo · this lens reports no high-speed mode, recording 60 fps", 3600)
             Mode.PHOTO -> showStatus(
                 "Photo · max ${caps?.maxJpegMp ?: "sensor"} · ${profileLabel()}")
             Mode.VIDEO -> showStatus(
@@ -743,32 +918,41 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     "Night · longer exposure, ISO capped — hold steady"
                 else "Night · auto exposure + HQ noise reduction on this phone", 3600)
         }
-        if (wasVideo != (mode == Mode.VIDEO)) restartSession() else updatePreview()
+        if (wasVideo != isVideoLike() || mode == Mode.SLOMO || newMode == Mode.SLOMO) restartSession() else updatePreview()
     }
 
     private fun refreshModeUi() {
         for ((m, tv) in modeLabels) {
             val active = m == mode
-            tv.setTextColor(if (active) Gx.Color.textPrimary else Gx.Color.textMuted)
+            tv.setTextColor(if (active) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt())
             tv.typeface = if (active)
                 android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,
                     android.graphics.Typeface.BOLD)
             else android.graphics.Typeface.DEFAULT
-            tv.background = if (active)
-                rounded(Gx.Color.chipActive, Gx.Radius.pill, Gx.Color.brandGreenBright)
-            else null
+            tv.background = null
+            tv.text = if (active) "• ${modeTitle(m)}" else modeTitle(m)
         }
         shutterInner.background = android.graphics.drawable.GradientDrawable().apply {
             shape = if (recording)
                 android.graphics.drawable.GradientDrawable.RECTANGLE
             else android.graphics.drawable.GradientDrawable.OVAL
             cornerRadius = if (recording) dp(10).toFloat() else 0f
-            setColor(Gx.Color.brandRed)
+            setColor(if (isVideoLike()) Gx.Color.brandRed else 0xFFFFFFFF.toInt())
         }
         val lp = shutterInner.layoutParams as FrameLayout.LayoutParams
-        val size = if (recording) dp(34) else dp(58)
+        val size = if (recording) dp(34) else dp(64)
         lp.width = size; lp.height = size
         shutterInner.layoutParams = lp
+        centreActiveMode()
+    }
+
+    private fun centreActiveMode() {
+        if (!::modeScroll.isInitialized) return
+        val tv = modeLabels[mode] ?: return
+        modeScroll.post {
+            val target = tv.left + tv.width / 2 - modeScroll.width / 2
+            modeScroll.smoothScrollTo(target.coerceAtLeast(0), 0)
+        }
     }
 
     private fun cycleFlash() {
@@ -777,9 +961,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             FlashMode.AUTO -> FlashMode.ON
             FlashMode.ON -> FlashMode.OFF
         }
-        flashChip.text = flashLabel()
-        flashChip.setChipState(flashMode != FlashMode.OFF)
+        refreshTopIcons()
         savePrefs()
+        showStatus(flashLabel())
         if (caps?.hasFlash != true && flashMode != FlashMode.OFF)
             showStatus("This camera reports no flash")
         updatePreview()
@@ -788,6 +972,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun switchCamera() {
         if (recording) { showStatus("Stop recording first"); return }
         useFront = !useFront
+        selectedLensId = null; lensFallbackTried = false
         zoom = 1f; afRegions = null; aeRegions = null; retryLowPreview = false
         closeCamera()
         openCamera()
@@ -820,20 +1005,38 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         bgThread = null; bgHandler = null
     }
 
+    /**
+     * Scan the phone's lenses and pick: the user's tapped lens, else the
+     * best main lens as 1x (logical multi-camera when offered, so the
+     * main shot gets the phone's best processing).
+     */
     private fun pickCamera() {
         allCaps = DeviceInfo.cameras(cameraManager)
+        val candidates = allCaps.map { it.toCandidate() }
+        lensOptions = LensScanner.buildOptions(candidates, front = useFront)
         val wanted = if (useFront) CameraMetadata.LENS_FACING_FRONT
         else CameraMetadata.LENS_FACING_BACK
-        caps = allCaps.firstOrNull { it.facing == wanted } ?: allCaps.firstOrNull()
-        caps?.let { useFront = it.facing == CameraMetadata.LENS_FACING_FRONT }
+        val selected = selectedLensId?.let { id ->
+            allCaps.firstOrNull { it.cameraId == id && it.facing == wanted }
+        }
+        val mainId = lensOptions.firstOrNull { it.isMain }?.cameraId
+        caps = selected
+            ?: mainId?.let { id -> allCaps.firstOrNull { it.cameraId == id } }
+            ?: allCaps.firstOrNull { it.facing == wanted }
+            ?: allCaps.firstOrNull()
+        caps?.let {
+            useFront = it.facing == CameraMetadata.LENS_FACING_FRONT
+            if (selectedLensId == null) selectedLensId = it.cameraId
+        }
+        refreshLensPills()
         runOnUiThread {
-            deviceChip.text = "${DeviceInfo.deviceLabel()} · ${caps?.facingLabel ?: ""}"
-            // EV slider follows this camera's real compensation range.
             caps?.aeCompensationRange?.let { range ->
-                evSlider.max = max(range.upper - range.lower, 1)
                 evSteps = evSteps.coerceIn(range.lower, range.upper)
-                evSlider.progress = evSteps - range.lower
-                evValue.text = evLabel()
+                evSlider?.let { slider ->
+                    slider.max = max(range.upper - range.lower, 1)
+                    slider.progress = evSteps - range.lower
+                }
+                evValue?.text = evLabel()
             }
         }
     }
@@ -856,11 +1059,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     synchronized(lock) { cameraDevice = device; opening = false }
                     setupSizes()
                     createSession()
-                    runOnUiThread {
-                        showStatus("${caps?.facingLabel} camera · photo max " +
-                            "${caps?.maxJpegMp} · video max " +
-                            "${caps?.maxVideo?.let { "${it.width}×${it.height}" } ?: "—"}")
-                    }
+                    refreshLensPills()
+                    val lens = lensOptions.firstOrNull { it.cameraId == caps?.cameraId }
+                    showStatus(
+                        if (useFront) "Front camera"
+                        else "${lens?.label ?: "1"}× main lens" +
+                            (lens?.equivMm?.takeIf { it > 0f }
+                                ?.let { " · ${it.toInt()}mm" } ?: "") +
+                            if (lensOptions.size > 1)
+                                " · ${lensOptions.size} lenses — tap to switch" else ""
+                    )
                 }
                 override fun onDisconnected(device: CameraDevice) {
                     device.close()
@@ -875,7 +1083,17 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         if (cameraDevice === device) cameraDevice = null
                         opening = false
                     }
-                    showStatus("Camera error $error — close other camera apps and reopen")
+                    // Some phones refuse direct physical-lens access:
+                    // fall back to the main logical camera, honestly.
+                    val mainId = lensOptions.firstOrNull { it.isMain }?.cameraId
+                    if (!lensFallbackTried && mainId != null && selectedLensId != mainId) {
+                        lensFallbackTried = true
+                        selectedLensId = mainId
+                        showStatus("That lens can't open directly on this phone — using main lens", 3600)
+                        mainHandler.post { openCamera() }
+                    } else {
+                        showStatus("Camera error $error — close other camera apps and reopen")
+                    }
                 }
             }, bgHandler)
         } catch (e: Exception) {
@@ -919,7 +1137,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             ?.maxByOrNull { it.width.toLong() * it.height }
 
         val videoSizes = map.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
-        videoSize = when (videoQuality) {
+        videoSize = if (mode == Mode.SLOMO && slomoFps() > 60) {
+            val hs = caps?.highSpeedSizes.orEmpty()
+            hs.firstOrNull { it.width == 1920 && it.height == 1080 }
+                ?: hs.filter { it.width <= 1920 && it.height <= 1080 }
+                    .maxByOrNull { it.width.toLong() * it.height }
+                ?: hs.maxByOrNull { it.width.toLong() * it.height }
+                ?: videoSizes.firstOrNull { it.width == 1280 && it.height == 720 }
+        } else when (videoQuality) {
             "1080" -> videoSizes.firstOrNull { it.width == 1920 && it.height == 1080 }
                 ?: videoSizes.filter { it.width <= 1920 && it.height <= 1080 }
                     .maxByOrNull { it.width.toLong() * it.height }
@@ -930,7 +1155,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 ?: videoSizes.maxByOrNull { it.width.toLong() * it.height }
         }
 
-        val target = if (mode == Mode.VIDEO) videoSize else jpegSize
+        val target = if (isVideoLike()) videoSize else jpegSize
         val targetAspect = target?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
         var previewCandidates = map.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
         if (retryLowPreview) {
@@ -982,7 +1207,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         previewSize?.let { texture.setDefaultBufferSize(it.width, it.height) }
         val previewSurface = getPreviewSurface() ?: return
         val surfaces = mutableListOf(previewSurface)
-        if (mode == Mode.VIDEO) {
+        if (isVideoLike()) {
             if (!prepareRecorder()) {
                 showStatus("Video setup failed on this camera")
                 return
@@ -991,9 +1216,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         } else {
             imageReader?.surface?.let { surfaces += it }
         }
-        try {
-            @Suppress("DEPRECATION")
-            device.createCaptureSession(surfaces, object : CameraCaptureSession.StateCallback() {
+        val callback = object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     synchronized(lock) { session = s }
                     startPreview(previewSurface)
@@ -1009,7 +1232,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         showStatus("Camera session failed — try flipping camera")
                     }
                 }
-            }, bgHandler)
+            }
+        try {
+            @Suppress("DEPRECATION")
+            if (mode == Mode.SLOMO && slomoFps() > 60) {
+                device.createConstrainedHighSpeedCaptureSession(surfaces, callback, bgHandler)
+            } else {
+                device.createCaptureSession(surfaces, callback, bgHandler)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "createSession", e)
             showStatus("Camera session error: ${e.message}")
@@ -1021,14 +1251,20 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val device = cameraDevice ?: return
         val s = session ?: return
         try {
-            val template = if (mode == Mode.VIDEO)
+            val template = if (isVideoLike())
                 CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW
             val builder = device.createCaptureRequest(template)
             val surface = previewSurface ?: getPreviewSurface() ?: return
             builder.addTarget(surface)
-            if (mode == Mode.VIDEO) mediaRecorder?.surface?.let { builder.addTarget(it) }
+            if (isVideoLike()) mediaRecorder?.surface?.let { builder.addTarget(it) }
             applyCommonSettings(builder, forStill = false)
-            s.setRepeatingRequest(builder.build(), null, bgHandler)
+            if (mode == Mode.SLOMO && slomoFps() > 60 &&
+                s is android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
+            ) {
+                s.setRepeatingBurst(s.createHighSpeedRequestList(builder.build()), null, bgHandler)
+            } else {
+                s.setRepeatingRequest(builder.build(), null, bgHandler)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "startPreview", e)
         }
@@ -1043,10 +1279,21 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val id = caps?.cameraId ?: return
         val chars = cameraManager.getCameraCharacteristics(id)
 
-        builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+        val useHdr = hdrOn && caps?.hdrScene == true && !isVideoLike()
+        if (useHdr) {
+            builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE)
+            builder.set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
+        } else {
+            builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+        }
+        if (mode == Mode.SLOMO && slomoFps() > 60) {
+            val fps = slomoFps()
+            builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
+                android.util.Range(fps, fps))
+        }
         builder.set(
             CaptureRequest.CONTROL_AF_MODE,
-            if (mode == Mode.VIDEO) CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            if (isVideoLike()) CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO
             else CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
         )
         afRegions?.let { if ((caps?.maxAfRegions ?: 0) > 0) builder.set(CaptureRequest.CONTROL_AF_REGIONS, it) }
@@ -1071,7 +1318,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                 CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
         }
-        if (mode == Mode.VIDEO) {
+        if (isVideoLike()) {
             val vs = chars.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
             if (vs?.contains(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true) {
                 builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
@@ -1087,7 +1334,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         }
 
         // Flash / torch.
-        if (mode == Mode.VIDEO) {
+        if (isVideoLike()) {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
             builder.set(
                 CaptureRequest.FLASH_MODE,
@@ -1154,11 +1401,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val device = cameraDevice ?: return
         val s = session ?: return
         try {
-            val template = if (mode == Mode.VIDEO)
+            val template = if (isVideoLike())
                 CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW
             val builder = device.createCaptureRequest(template)
             builder.addTarget(getPreviewSurface() ?: return)
-            if (mode == Mode.VIDEO) mediaRecorder?.surface?.let { builder.addTarget(it) }
+            if (isVideoLike()) mediaRecorder?.surface?.let { builder.addTarget(it) }
             applyCommonSettings(builder, forStill = false)
             builder.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
@@ -1191,7 +1438,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun onShutter() {
-        if (mode == Mode.VIDEO) {
+        if (isVideoLike()) {
             if (recording) stopRecording() else startRecording()
         } else {
             capturePhoto()
@@ -1306,7 +1553,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         } ?: ""
         runOnUiThread {
             refreshGalleryStrip()
-            showStatus("Saved $mp · ${file.name} · tap Share for full quality")
+            showStatus("Saved $mp · long-press thumbnail to share full quality")
         }
     }
 
@@ -1345,13 +1592,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             recorder.setOutputFile(file.absolutePath)
             recorder.setVideoEncodingBitRate(
                 when {
+                    mode == Mode.SLOMO -> 40_000_000
                     size.width >= 3840 && videoQuality == "4k_max" -> 45_000_000
                     size.width >= 3840 -> 25_000_000
                     size.width >= 1920 -> 16_000_000
                     else -> 8_000_000
                 }
             )
-            recorder.setVideoFrameRate(30)
+            recorder.setVideoFrameRate(
+                if (mode == Mode.SLOMO) max(slomoFps(), 60) else 30)
             recorder.setVideoSize(size.width, size.height)
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
             if (withAudio) {
@@ -1412,7 +1661,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 publishToGallery(file, "video/mp4", "Movies/GX6Cam")
                 runOnUiThread {
                     refreshGalleryStrip()
-                    showStatus("Video saved · ${file.name} · tap Share for full quality")
+                    showStatus("Video saved · long-press thumbnail to share full quality")
                 }
             }.start()
         } else {
@@ -1420,7 +1669,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             showStatus("Recording too short — nothing saved")
         }
         // Fresh recorder + session, ready for the next take.
-        if (restart && mode == Mode.VIDEO && cameraDevice != null) restartSession()
+        if (restart && isVideoLike() && cameraDevice != null) restartSession()
     }
 
     // -------------------------------------------------------- storage / share
@@ -1477,24 +1726,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun refreshGalleryStrip() {
         val recent = recentCaptures()
         if (lastCapture == null) lastCapture = recent.firstOrNull()
-        galleryStrip.removeAllViews()
-        galleryScroll.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
-        recent.forEachIndexed { index, file ->
-            val thumb = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                background = rounded(Gx.Color.surfaceElevated, Gx.Radius.md, Gx.Color.border)
-                clipToOutline = true
-                contentDescription = file.name
-                isClickable = true
-                setOnClickListener { viewFile(file) }
-                setOnLongClickListener { shareFile(file); true }
-            }
-            val lp = LinearLayout.LayoutParams(dp(52), dp(52))
-            if (index > 0) lp.leftMargin = dp(8)
-            galleryStrip.addView(thumb, lp)
-            loadThumbnail(file, thumb)
+        if (!::galleryThumb.isInitialized) return
+        val latest = recent.firstOrNull()
+        if (latest != null) {
+            lastCapture = latest
+            loadThumbnail(latest, galleryThumb)
         }
-        shareChip.setChipState(lastCapture != null)
     }
 
     private fun loadThumbnail(file: File, into: ImageView) {
