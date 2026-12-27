@@ -42,3 +42,11 @@ trap 'rm -rf "$OUT"' EXIT
   tests/PhotoSizesTest.kt \
   -include-runtime -d "$OUT/photo-tests.jar"
 "$JAVA_HOME/bin/java" -jar "$OUT/photo-tests.jar"
+
+"$KOTLINC" \
+  app/src/main/java/com/geniusx6/gx6cam/camera/LensScanner.kt \
+  app/src/main/java/com/geniusx6/gx6cam/camera/PhotoSizes.kt \
+  app/src/main/java/com/geniusx6/gx6cam/camera/Recommendation.kt \
+  tests/RecommendationTest.kt \
+  -include-runtime -d "$OUT/rec-tests.jar"
+"$JAVA_HOME/bin/java" -jar "$OUT/rec-tests.jar"

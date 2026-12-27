@@ -8,7 +8,7 @@ upload. No in-app-camera preview recording, no recompression by GX6 Cam.
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
-## Features (v1.2)
+## Features (v1.3)
 
 - Native Kotlin + Camera2, zero dependencies (no CameraX/AndroidX), ~900 KB APK
 - Dark GX UI (red / green / black), TextureView preview at the highest
@@ -20,14 +20,23 @@ no watermarks, no feature locks.
   (flash/HDR/grid/colour/settings), **lens pills**, mode carousel,
   big shutter, gallery thumbnail, flip — everything else in Settings
 - **Lens scan**: finds every real physical lens, starts on the best
-  main lens (1x), pills (.6/2/3/5…) switch to the actual ultra-wide /
-  tele hardware; honest fallback if a phone blocks direct access
+  main lens (1x), clean pill bar (.6 1x 2 3 5 10). Lenses the phone
+  hides behind the logical camera (Samsung physical IDs are not in
+  `cameraIdList` and cannot be opened) are reached via
+  `CONTROL_ZOOM_RATIO` on the main camera — the HAL switches the
+  physical lens itself — with silent auto-fallback, no error toast
 - **Megapixel selector**: scans the JPEG sizes each lens really
   supports — including ultra-high-resolution sensor sizes (200 MP
   class) where Android exposes them — and offers a clean ladder
   (e.g. 200 / 50 / 12 MP) with aspect options (Full / 4:3 / 16:9 /
-  1:1 as supported). Default is the largest (best quality), choice
-  remembered per lens, MP pill in the viewfinder.
+  1:1 as supported). Selector sits at the **top** of the viewfinder
+  (200M 50M 24M 12M, selected highlighted, tap switches); choice
+  remembered per lens.
+- **Device-scan recommendation**: model, lenses and MP options are
+  scanned and GX6 Cam recommends a balanced setup (24M balanced
+  where offered — 200M max detail stays one tap away — best main
+  lens 1x, Natural colour) as a first-launch card and in Settings,
+  one-tap **Apply Recommended**, choice remembered
 - Modes: **Slo-mo · Video · Photo · Portrait · Night · Webcam**
   - *Webcam* = native **USB UVC only** (no Wi-Fi/browser streaming):
     plug into a PC, tap the USB notification, choose **Webcam** —
@@ -151,7 +160,7 @@ No Gradle/Android Studio needed — JDK 17 + Kotlin + Android SDK 34:
 
 In this workspace the script defaults to `../.toolchains/`; elsewhere set
 `JAVA_HOME`, `KOTLINC` and `ANDROID_SDK_ROOT`. Gradle files are included
-for Android Studio (`com.geniusx6.gx6cam`, version 1.2, code 3, minSdk 26,
+for Android Studio (`com.geniusx6.gx6cam`, version 1.3, code 4, minSdk 26,
 targetSdk 34).
 
 Release signing: see `SIGNING.md`.

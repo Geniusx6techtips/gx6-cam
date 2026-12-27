@@ -2,6 +2,23 @@
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
 
+## 1.3 — 2026-12-27
+
+Samsung lens fix: physical lens IDs behind the logical multi-camera
+are not in `cameraIdList` and cannot be opened directly (tapping 3x
+threw CAMERA_DISCONNECTED "No camera device with ID \"6\""). GX6 Cam
+now only ever opens IDs in `cameraIdList`; hidden lenses (.6/3/5) are
+reached via `CONTROL_ZOOM_RATIO` on the logical main camera (crop
+fallback), with clean .6 1x 2 3 5 10 pill bar (2x/10x zoom stops only
+where the HAL zoom range covers them) and silent auto-fallback — no
+error toast. Megapixel selector moved to the TOP of the viewfinder
+(200M 50M 24M 12M — real supported sizes only, selected highlighted,
+tap switches). New device-scan recommendation: model + lenses + MP
+options scanned, recommends balanced MP (24M where offered, 200M max
+detail one tap away), best main lens 1x and Natural profile, shown
+as a first-launch card and in Settings with one-tap Apply
+Recommended; choice remembered.
+
 ## 1.2 — 2026-12-27
 
 Megapixel selector: scans the JPEG sizes each lens really supports

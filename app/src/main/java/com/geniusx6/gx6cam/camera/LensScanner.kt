@@ -1,7 +1,15 @@
 // GX6 Cam — lens scanning / selection logic (pure, unit-tested).
 // The phone is scanned for every real physical lens; the best main lens
 // becomes the default 1x, ultra-wide/tele lenses become tappable pills
-// (.6 / 2 / 3 / 5 …) mapped to the actual hardware, never fake labels.
+// (.6 / 1x / 2 / 3 / 5 / 10) mapped to the actual hardware.
+//
+// Samsung lesson (S26, v1.2 bug): physical lens IDs behind a logical
+// multi-camera are often NOT in CameraManager.cameraIdList and cannot be
+// opened directly — openCamera("6") throws CAMERA_DISCONNECTED. So a
+// pill only opens its own cameraId when that ID is really openable;
+// otherwise it opens the logical main camera and reaches the lens via
+// CONTROL_ZOOM_RATIO (the HAL switches physical lenses itself), with a
+// crop-region fallback for zoom > 1 where zoom ratio is unavailable.
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 package com.geniusx6.gx6cam.camera
 
@@ -21,19 +29,38 @@ data class LensCandidate(
     val sensorAreaMm2: Float = 0f,
     val jpegMp: Float = 0f,
     val hasOis: Boolean = false,
-    val hardwareLevel: Int = 0          // Camera2 INFO_SUPPORTED_HARDWARE_LEVEL_*
+    val hardwareLevel: Int = 0,         // Camera2 INFO_SUPPORTED_HARDWARE_LEVEL_*
+    /** True only when this ID is in CameraManager.cameraIdList and may be
+     *  passed to openCamera(). Physical lenses behind a logical camera
+     *  are usually NOT openable (Samsung) — never open them directly. */
+    val openable: Boolean = true,
+    /** CONTROL_ZOOM_RATIO_RANGE of this camera (logical multi-cameras
+     *  report e.g. 0.6..10+); 1..maxDigitalZoom when unavailable. */
+    val zoomRatioMin: Float = 1f,
+    val zoomRatioMax: Float = 1f
 )
 
 /** A tappable lens pill in the viewfinder. */
 data class LensOption(
-    val cameraId: String,
-    val label: String,                  // ".6", "1", "2", "3", "5" …
+    val cameraId: String,               // unique pill key (physical id, or host@ratio for zoom stops)
+    val label: String,                  // ".6", "1", "2", "3", "5", "10" …
     val ratio: Float,                   // vs the main lens (1.0 = main)
     val equivMm: Float,
     val isMain: Boolean,
     val isLogical: Boolean,
-    val candidate: LensCandidate
-)
+    val candidate: LensCandidate,
+    /** The ONLY id that may be passed to openCamera() for this pill:
+     *  the lens itself when openable, else the logical main camera. */
+    val openCameraId: String = cameraId,
+    /** CONTROL_ZOOM_RATIO to apply on [openCameraId] (1 = none). For a
+     *  non-openable physical lens this is its ratio vs main; the HAL
+     *  switches to that physical lens itself. */
+    val zoomRatio: Float = 1f
+) {
+    /** True when this pill is reached by zooming the logical camera
+     *  rather than opening a separate camera device. */
+    val viaZoom: Boolean get() = openCameraId != candidate.cameraId || zoomRatio != 1f
+}
 
 object LensScanner {
 
@@ -124,17 +151,78 @@ object LensScanner {
         // Always keep the main pill even if scoring oddities dropped it.
         if (chosen.none { abs(it.second - 1f) < 0.18f }) chosen += main to 1f
 
-        return chosen.sortedBy { it.second }.map { (cand, ratio) ->
+        // The logical multi-camera that hosts the physical lenses: the
+        // only safe device to open for non-openable physical IDs.
+        val host = pool.filter { it.isLogical && it.openable }
+            .minByOrNull { abs(ln(((if (it.equivMm > 0f) it.equivMm else mainEquiv) / mainEquiv).toDouble())) }
+            ?: pool.firstOrNull { it.openable && abs((if (it.equivMm > 0f) it.equivMm else mainEquiv) / mainEquiv - 1f) < 0.18f }
+
+        fun optionFor(cand: LensCandidate, ratio: Float): LensOption {
             val isMain = abs(ratio - 1f) < 0.18f
-            LensOption(
-                cameraId = cand.cameraId,
-                label = if (isMain) "1" else ratioLabel(ratio),
-                ratio = ratio,
-                equivMm = if (cand.equivMm > 0f) cand.equivMm else mainEquiv * ratio,
-                isMain = isMain,
-                isLogical = cand.isLogical,
-                candidate = cand
-            )
+            val equiv = if (cand.equivMm > 0f) cand.equivMm else mainEquiv * ratio
+            return when {
+                // Main pill: always the logical host when there is one
+                // (best fusion/processing), zoom ratio 1.
+                isMain && host != null -> LensOption(
+                    cameraId = cand.cameraId, label = "1", ratio = ratio,
+                    equivMm = equiv, isMain = true, isLogical = true,
+                    candidate = cand, openCameraId = host.cameraId, zoomRatio = 1f)
+                // Directly openable lens (its ID is in cameraIdList).
+                cand.openable -> LensOption(
+                    cameraId = cand.cameraId,
+                    label = if (isMain) "1" else ratioLabel(ratio), ratio = ratio,
+                    equivMm = equiv, isMain = isMain, isLogical = cand.isLogical,
+                    candidate = cand, openCameraId = cand.cameraId, zoomRatio = 1f)
+                // Samsung-style hidden physical lens: NEVER open its ID.
+                // Open the logical main and zoom to its ratio instead.
+                host != null -> LensOption(
+                    cameraId = cand.cameraId,
+                    label = if (isMain) "1" else ratioLabel(ratio), ratio = ratio,
+                    equivMm = equiv, isMain = isMain, isLogical = false,
+                    candidate = cand, openCameraId = host.cameraId, zoomRatio = ratio)
+                else -> LensOption(
+                    cameraId = cand.cameraId,
+                    label = if (isMain) "1" else ratioLabel(ratio), ratio = ratio,
+                    equivMm = equiv, isMain = isMain, isLogical = cand.isLogical,
+                    candidate = cand, openCameraId = cand.cameraId, zoomRatio = 1f)
+            }
         }
+
+        val options = chosen.map { (cand, ratio) -> optionFor(cand, ratio) }
+            .toMutableList()
+
+        // Clean Samsung-style zoom stops on the logical camera: fill in
+        // 2x / 10x (crop-zoom stops between/after the real lenses) when
+        // the logical camera's zoom range really covers them. Only
+        // stops the HAL reports are added — never invented reach.
+        if (host != null && host.isLogical) {
+            val zMin = if (host.zoomRatioMin > 0f) host.zoomRatioMin else 1f
+            val zMax = if (host.zoomRatioMax > 0f) host.zoomRatioMax else 1f
+            for (stop in listOf(2f, 10f)) {
+                val covered = stop in zMin..zMax
+                val already = options.any { abs(ln((it.ratio / stop).toDouble())) < 0.14 }
+                val beyondRealTele = stop == 10f &&
+                    options.none { it.ratio >= 4f }
+                if (covered && !already && !beyondRealTele) {
+                    options += LensOption(
+                        cameraId = "${host.cameraId}@${ratioLabel(stop)}",
+                        label = ratioLabel(stop), ratio = stop,
+                        equivMm = mainEquiv * stop, isMain = false,
+                        isLogical = true, candidate = host,
+                        openCameraId = host.cameraId, zoomRatio = stop)
+                }
+            }
+        }
+        return options.sortedBy { it.ratio }
+    }
+
+    /**
+     * Clamp a wanted zoom ratio to what the opened camera reports.
+     * Returns the ratio to put in CONTROL_ZOOM_RATIO.
+     */
+    fun clampZoomRatio(wanted: Float, rangeMin: Float, rangeMax: Float): Float {
+        val lo = if (rangeMin > 0f) rangeMin else 1f
+        val hi = if (rangeMax >= lo) rangeMax else lo
+        return wanted.coerceIn(lo, hi)
     }
 }

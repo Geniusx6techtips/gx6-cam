@@ -44,6 +44,13 @@ data class CameraCaps(
     val highSpeedMaxFps: Int = 0,
     val highSpeedSizes: List<Size> = emptyList(),
     /** Every JPEG size this lens supports (megapixel selector). */
+    /** True only when cameraId is in CameraManager.cameraIdList.
+     *  Physical lenses behind a logical camera usually are NOT —
+     *  opening them throws CAMERA_DISCONNECTED on Samsung. */
+    val openable: Boolean = true,
+    /** CONTROL_ZOOM_RATIO_RANGE (API 30+), else 1..maxDigitalZoom. */
+    val zoomRatioMin: Float = 1f,
+    val zoomRatioMax: Float = 1f,
     val jpegSizes: List<Size> = emptyList(),
     /** Ultra-high-resolution JPEG sizes (e.g. 200 MP), API 31+ UHR sensor. */
     val highResJpegSizes: List<Size> = emptyList(),
@@ -58,7 +65,8 @@ data class CameraCaps(
         equivMm = equivFocalMm,
         sensorAreaMm2 = sensorWidthMm * sensorHeightMm,
         jpegMp = maxJpeg?.let { it.width.toLong() * it.height / 1_000_000f } ?: 0f,
-        hasOis = hasOis, hardwareLevel = hardwareLevel
+        hasOis = hasOis, hardwareLevel = hardwareLevel,
+        openable = openable, zoomRatioMin = zoomRatioMin, zoomRatioMax = zoomRatioMax
     )
     val facingLabel: String
         get() = when (facing) {
@@ -107,19 +115,29 @@ object DeviceInfo {
      * behind it (ultra-wide / main / tele), back cameras first.
      */
     fun cameras(manager: CameraManager): List<CameraCaps> {
+        val openableIds = manager.cameraIdList.toSet()
         val out = mutableListOf<CameraCaps>()
         for (id in manager.cameraIdList) {
-            val logical = try { caps(manager, id) } catch (_: Exception) { null } ?: continue
+            val logical = try { caps(manager, id, openable = true) }
+                catch (_: Exception) { null } ?: continue
             out += logical
             for (physicalId in logical.physicalIds) {
                 if (out.any { it.cameraId == physicalId }) continue
-                try { out += caps(manager, physicalId, parentId = id) } catch (_: Exception) {}
+                // Physical lens: openable ONLY if the phone also lists
+                // it in cameraIdList. On Samsung it usually does not,
+                // and openCamera(physicalId) fails — those lenses are
+                // reached via CONTROL_ZOOM_RATIO on the logical camera.
+                try {
+                    out += caps(manager, physicalId, parentId = id,
+                        openable = physicalId in openableIds)
+                } catch (_: Exception) {}
             }
         }
         return out.sortedBy { if (it.facing == CameraMetadata.LENS_FACING_BACK) 0 else 1 }
     }
 
-    fun caps(manager: CameraManager, cameraId: String, parentId: String? = null): CameraCaps {
+    fun caps(manager: CameraManager, cameraId: String, parentId: String? = null,
+             openable: Boolean = true): CameraCaps {
         val c = manager.getCameraCharacteristics(cameraId)
         val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         fun largest(sizes: Array<Size>?): Size? =
@@ -167,6 +185,9 @@ object DeviceInfo {
             sensorHeightMm = sensorSize?.height ?: 0f,
             equivFocalMm = LensScanner.equivFocalMm(
                 focals.firstOrNull() ?: 0f, sensorSize?.width ?: 0f, sensorSize?.height ?: 0f),
+            openable = openable,
+            zoomRatioMin = zoomRange(c).first,
+            zoomRatioMax = zoomRange(c).second,
             hdrScene = sceneModes.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR),
             highSpeedMaxFps = hsMaxFps,
             highSpeedSizes = hsSizes,
@@ -182,6 +203,20 @@ object DeviceInfo {
                 capsArr.contains(
                     CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)
         )
+    }
+
+    /** CONTROL_ZOOM_RATIO_RANGE where the HAL reports it (API 30+). */
+    private fun zoomRange(c: CameraCharacteristics): Pair<Float, Float> {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                @Suppress("NewApi")
+                val r = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+                if (r != null && r.upper >= r.lower && r.lower > 0f)
+                    return r.lower to r.upper
+            } catch (_: Exception) {}
+        }
+        val maxDigital = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f
+        return 1f to maxDigital.coerceAtLeast(1f)
     }
 
     /** Human summary shown in Settings — honest about what this phone exposes. */

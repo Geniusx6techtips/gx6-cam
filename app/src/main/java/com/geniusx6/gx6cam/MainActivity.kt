@@ -82,6 +82,8 @@ import com.geniusx6.gx6cam.camera.LensOption
 import com.geniusx6.gx6cam.camera.LensScanner
 import com.geniusx6.gx6cam.camera.PhotoSizeOption
 import com.geniusx6.gx6cam.camera.PhotoSizes
+import com.geniusx6.gx6cam.camera.DeviceRecommendation
+import com.geniusx6.gx6cam.camera.Recommendation
 import com.geniusx6.gx6cam.camera.UsbWebcam
 import com.geniusx6.gx6cam.camera.UsbWebcamStatus
 import com.geniusx6.gx6cam.colour.ColourProfiles
@@ -134,7 +136,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var lensRow: LinearLayout
     private lateinit var modeScroll: HorizontalScrollView
     private val lensPills = mutableMapOf<String, TextView>()
-    private lateinit var mpPill: TextView
+    private lateinit var mpBar: LinearLayout
+    private lateinit var recCard: FrameLayout
+    private lateinit var recContent: LinearLayout
     private lateinit var webcamSheet: FrameLayout
     private lateinit var webcamContent: LinearLayout
     private var usbConnected = false
@@ -151,8 +155,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var caps: CameraCaps? = null
     private var useFront = false
     private var lensOptions: List<LensOption> = emptyList()
+    /** Pill key of the selected lens (physical id, or host@ratio zoom stop). */
     private var selectedLensId: String? = null
-    private var lensFallbackTried = false
+    /** CONTROL_ZOOM_RATIO for the selected lens on the opened camera
+     *  (0.6 / 1 / 3 / 5 …). Hidden Samsung physical lenses are reached
+     *  this way on the logical main camera — never opened directly. */
+    private var lensZoomRatio = 1f
+    /** Camera IDs that failed to open once: never try them again,
+     *  route those lenses through zoom instead (no error shown). */
+    private val failedOpenIds = mutableSetOf<String>()
     private var mode = Mode.PHOTO
     private var cameraDevice: CameraDevice? = null
     private var session: CameraCaptureSession? = null
@@ -298,13 +309,25 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             gravity = Gravity.TOP
         })
 
+        // Megapixel selector at the TOP (200M 50M 24M 12M — real
+        // supported sizes only, selected highlighted, tap to switch).
+        mpBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = rounded(0x8C3A3A3C.toInt(), Gx.Radius.pill, 0x33FFFFFF)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            visibility = View.GONE
+        }
+        root.addView(mpBar, FrameLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(62)
+        })
+
         statusPill = label("", 13f, Gx.Color.textPrimary, bold = true).apply {
             background = rounded(0xB3000000.toInt(), Gx.Radius.pill, 0x33FFFFFF)
             setPadding(dp(14), dp(7), dp(14), dp(7))
             visibility = View.GONE
         }
         root.addView(statusPill, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(64)
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(112)
         })
 
         zoomPill = label("1.0×", 13f, Gx.Color.textPrimary, bold = true).apply {
@@ -318,6 +341,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
         root.addView(buildBottomBar(), FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.BOTTOM
+        })
+
+        recCard = buildRecommendationCard()
+        root.addView(recCard, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.BOTTOM
+            leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(196)
         })
 
         webcamSheet = buildWebcamSheet()
@@ -418,27 +447,20 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             setPadding(0, dp(6), 0, dp(16))
         }
 
-        // Megapixel pill — real supported sizes for this lens, tap to change.
-        mpPill = label("", 12f, 0xE6FFFFFF.toInt(), bold = true).apply {
-            background = rounded(0x73000000, Gx.Radius.pill, 0x33FFFFFF)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            isClickable = true; isFocusable = true
-            contentDescription = "Photo megapixels — tap to change"
-            setOnClickListener { openSettings() }
-        }
-        val mpRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(2))
-            addView(mpPill)
-        }
-        bottom.addView(mpRow)
-
-        // Lens pills — real physical lenses found by scanning the phone.
+        // Lens pill bar (.6  1x  2  3  5  10) — one clean dark pill,
+        // active lens highlighted. Hidden physical lenses are reached
+        // by zoom ratio on the logical camera, never opened directly.
         lensRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(4))
+            background = rounded(0xFF2A2A2C.toInt(), Gx.Radius.pill, 0x22FFFFFF)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        bottom.addView(lensRow)
+        val lensWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+            addView(lensRow)
+        }
+        bottom.addView(lensWrap)
 
         // Mode carousel: SLO-MO · VIDEO · PHOTO · PORTRAIT · NIGHT
         val modeRow = LinearLayout(this).apply {
@@ -521,7 +543,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         return bottom
     }
 
-    /** Rebuild lens pills from the latest phone scan. */
+    /** Rebuild the lens pill bar (.6  1x  2  3  5  10) from the scan. */
     private fun refreshLensPills() {
         if (!::lensRow.isInitialized) return
         runOnUiThread {
@@ -532,15 +554,17 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 return@runOnUiThread
             }
             lensRow.visibility = View.VISIBLE
-            lensOptions.forEachIndexed { index, option ->
-                if (index > 0) lensRow.addView(spacer(dp(8)))
-                val active = option.cameraId == caps?.cameraId ||
-                    (caps == null && option.isMain)
-                val pill = label(option.label, 12f,
-                    if (active) 0xFF000000.toInt() else 0xE6FFFFFF.toInt(), bold = true).apply {
+            lensOptions.forEach { option ->
+                val active = option.cameraId == selectedLensId ||
+                    (selectedLensId == null && option.isMain)
+                val pill = label(
+                    if (option.isMain) "1×" else option.label, 13f,
+                    if (active) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt(),
+                    bold = active
+                ).apply {
                     background = android.graphics.drawable.GradientDrawable().apply {
                         shape = android.graphics.drawable.GradientDrawable.OVAL
-                        setColor(if (active) 0xFFFFFFFF.toInt() else 0x73000000)
+                        setColor(if (active) 0xFF555557.toInt() else 0x00000000)
                     }
                     gravity = Gravity.CENTER
                     isClickable = true; isFocusable = true
@@ -549,25 +573,49 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     setOnClickListener { selectLens(option) }
                 }
                 lensPills[option.cameraId] = pill
-                lensRow.addView(pill, LinearLayout.LayoutParams(dp(38), dp(38)))
+                lensRow.addView(pill, LinearLayout.LayoutParams(dp(42), dp(42)))
             }
         }
     }
 
     private fun selectLens(option: LensOption) {
         if (recording) { showStatus("Stop recording first"); return }
-        if (option.cameraId == caps?.cameraId) {
-            // Tapping the active main lens resets pinch zoom to 1x.
+        if (option.cameraId == selectedLensId) {
+            // Tapping the active lens resets pinch zoom.
             if (zoom > 1.01f) { zoom = 1f; updatePreview(); showStatus("${option.label}×") }
             return
         }
         selectedLensId = option.cameraId
-        lensFallbackTried = false
+        lensZoomRatio = option.zoomRatio
         zoom = 1f; afRegions = null; aeRegions = null; retryLowPreview = false
-        showStatus("${option.label}× lens" +
+        showStatus("${option.label}×" +
             if (option.equivMm > 0f) " · ${option.equivMm.toInt()}mm" else "")
-        closeCamera()
-        openCamera()
+        refreshLensPills()
+        if (option.openCameraId == caps?.cameraId && cameraDevice != null) {
+            // Same opened camera (logical main): just change zoom ratio.
+            // This is how .6/3/5 work on Samsung — the HAL switches the
+            // physical lens itself. No reopen, no error.
+            updatePreview()
+        } else {
+            closeCamera()
+            openCamera()
+        }
+    }
+
+    /** The currently selected lens pill, if any. */
+    private fun selectedLens(): LensOption? =
+        lensOptions.firstOrNull { it.cameraId == selectedLensId }
+            ?: lensOptions.firstOrNull { it.isMain }
+
+    /** Effective zoom on the opened camera: lens ratio × pinch zoom. */
+    private fun effectiveZoom(): Float = lensZoomRatio * zoom
+
+    /** Zoom-ratio range the opened camera really reports. */
+    private fun zoomRange(): Pair<Float, Float> {
+        val c = caps ?: return 1f to 1f
+        val lo = if (c.zoomRatioMin > 0f) c.zoomRatioMin else 1f
+        val hi = if (c.zoomRatioMax >= lo) c.zoomRatioMax else lo
+        return lo to hi
     }
 
     private fun spacer(widthDp: Int, weight: Float = 0f): View =
@@ -659,6 +707,25 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         titleRow.addView(chip("Done") { settingsSheet.visibility = View.GONE })
         c.addView(titleRow)
 
+        c.addView(sectionTitle("RECOMMENDED FOR THIS PHONE"))
+        val rec = currentRecommendation()
+        c.addView(label(rec.headline, 15f, Gx.Color.textPrimary, bold = true,
+            gravity = Gravity.START))
+        c.addView(label(rec.summary, 14f, Gx.Color.brandGreenBright, bold = true,
+            gravity = Gravity.START).apply { setPadding(0, dp(4), 0, 0) })
+        c.addView(label(rec.detail, 12f, Gx.Color.textMuted,
+            gravity = Gravity.START).apply {
+            setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.25f)
+        })
+        val recChoice = prefs.getString("recChoice", null)
+        c.addView(chip(
+            if (recChoice == "applied") "✓ Recommended applied — tap to re-apply"
+            else "Apply Recommended", active = true
+        ) { applyRecommendation() }.apply {
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            layoutParams = lp
+        })
+
         c.addView(sectionTitle("THIS PHONE — AUTO-DETECTED"))
         c.addView(label(DeviceInfo.summary(this, caps), 13f, Gx.Color.textSecondary,
             gravity = Gravity.START).apply { setLineSpacing(0f, 1.25f) })
@@ -669,7 +736,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 gravity = Gravity.START))
         } else {
             for (option in lensOptions) {
-                val active = option.cameraId == caps?.cameraId
+                val active = option.cameraId == selectedLensId
                 val name = when {
                     option.isMain -> "Main lens (best — default)"
                     option.ratio < 0.85f -> "Ultra-wide"
@@ -680,6 +747,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     (if (option.equivMm > 0f) " · ${option.equivMm.toInt()}mm" else "") +
                     (if (option.candidate.jpegMp > 0f)
                         " · ${option.candidate.jpegMp.toInt()} MP" else "") +
+                    (if (option.viaZoom) " · via main camera zoom" else "") +
                     (if (active) "  ● in use" else "")
                 c.addView(chip(detail, active) {
                     settingsSheet.visibility = View.GONE
@@ -692,7 +760,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             }
             c.addView(label(
                 "GX6 Cam scans every real lens and starts on the best main " +
-                    "lens. Pills in the viewfinder switch lenses instantly.",
+                    "lens. Pills (.6 1x 2 3 5 10) switch instantly — lenses " +
+                    "the phone hides behind the main camera are reached by " +
+                    "zoom ratio, never opened directly.",
                 12f, Gx.Color.textMuted, gravity = Gravity.START
             ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
         }
@@ -857,7 +927,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         ).apply { setLineSpacing(0f, 1.3f) })
 
         c.addView(label(
-            "GX6 Cam v1.2 by GeniusX6 (Adhip Pandey) — free, unlimited",
+            "GX6 Cam v1.3 by GeniusX6 (Adhip Pandey) — free, unlimited",
             12f, Gx.Color.textSecondary, bold = true
         ).apply { setPadding(0, dp(20), 0, 0) })
     }
@@ -873,14 +943,116 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         )
     }
 
-    private fun refreshMpPill() {
-        if (!::mpPill.isInitialized) return
+    /**
+     * Top megapixel bar: 200M 50M 24M 12M — only sizes this camera
+     * really supports, selected highlighted, tap switches instantly.
+     */
+    private fun refreshMpBar() {
+        if (!::mpBar.isInitialized) return
         runOnUiThread {
-            val choice = photoSizeChoice
-            mpPill.text = if (choice != null)
-                "${choice.mpLabel} · ${choice.aspectLabel}  ▾" else "Photo size  ▾"
-            mpPill.visibility = if (isVideoLike() || mode == Mode.WEBCAM) View.GONE else View.VISIBLE
+            mpBar.removeAllViews()
+            val options = currentPhotoOptions()
+            val show = options.size > 1 && !isVideoLike() && mode != Mode.WEBCAM
+            mpBar.visibility = if (show) View.VISIBLE else View.GONE
+            if (!show) return@runOnUiThread
+            for (option in options) {
+                val active = photoSizeChoice?.let {
+                    it.width == option.width && it.height == option.height
+                } == true
+                val tv = label(option.topLabel, 15f,
+                    if (active) 0xFFFFC400.toInt() else 0xE6FFFFFF.toInt(),
+                    bold = active
+                ).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(14), dp(7), dp(14), dp(7))
+                    isClickable = true; isFocusable = true
+                    contentDescription = "Photo size ${option.mpLabel}" +
+                        if (active) ", selected" else ""
+                    setOnClickListener { pickPhotoSize(option) }
+                }
+                mpBar.addView(tv)
+            }
         }
+    }
+
+    // ------------------------------------------------- recommendation
+    private fun currentRecommendation(): DeviceRecommendation =
+        Recommendation.recommend(
+            DeviceInfo.deviceLabel(), lensOptions, currentPhotoOptions())
+
+    private fun buildRecommendationCard(): FrameLayout {
+        val card = FrameLayout(this).apply { visibility = View.GONE }
+        recContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            isClickable = true
+        }
+        card.addView(recContent, FrameLayout.LayoutParams(-1, -2))
+        return card
+    }
+
+    /** First-launch card: shown once after the scan, choice remembered. */
+    private fun maybeShowRecommendation() {
+        if (!::recCard.isInitialized) return
+        if (prefs.getBoolean("recShown", false)) return
+        if (caps == null || lensOptions.isEmpty()) return
+        if (permissionOverlay.visibility == View.VISIBLE) return
+        runOnUiThread {
+            if (prefs.getBoolean("recShown", false)) return@runOnUiThread
+            val rec = currentRecommendation()
+            val c = recContent
+            c.removeAllViews()
+            c.addView(label("✦ ${rec.headline}", 16f, Gx.Color.textPrimary,
+                bold = true, gravity = Gravity.START))
+            c.addView(label(rec.summary, 15f, Gx.Color.brandGreenBright,
+                bold = true, gravity = Gravity.START).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+            c.addView(label(rec.detail, 13f, Gx.Color.textSecondary,
+                gravity = Gravity.START).apply {
+                setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f)
+            })
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
+            }
+            row.addView(chip("Apply Recommended", active = true) {
+                applyRecommendation()
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(spacer(dp(8)))
+            row.addView(chip("Keep mine") {
+                prefs.edit().putBoolean("recShown", true)
+                    .putString("recChoice", "dismissed").apply()
+                recCard.visibility = View.GONE
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            c.addView(row)
+            recCard.visibility = View.VISIBLE
+        }
+    }
+
+    /** One tap: balanced MP + best main lens 1x + Natural. Remembered. */
+    private fun applyRecommendation() {
+        val rec = currentRecommendation()
+        prefs.edit().putBoolean("recShown", true)
+            .putString("recChoice", "applied").apply()
+        if (::recCard.isInitialized) recCard.visibility = View.GONE
+        profile = ColourProfiles.Profile.NATURAL
+        savePrefs(); applyPreviewProfile(); refreshTopIcons()
+        val main = lensOptions.firstOrNull { it.isMain }
+        if (main != null && main.cameraId != selectedLensId) selectLens(main)
+        else if (main != null) {
+            lensZoomRatio = main.zoomRatio; zoom = 1f; updatePreview()
+        }
+        val mp = rec.mpOption
+        if (mp != null && (photoSizeChoice?.width != mp.width ||
+                photoSizeChoice?.height != mp.height)) {
+            pickPhotoSize(mp)
+        } else {
+            refreshMpBar()
+        }
+        showStatus("Recommended applied · ${rec.summary}", 3600)
+        if (::settingsSheet.isInitialized &&
+            settingsSheet.visibility == View.VISIBLE) refreshSettings()
     }
 
     private fun pickPhotoSize(option: PhotoSizeOption) {
@@ -890,8 +1062,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         showStatus("Photo ${option.label}" +
             if (option.highRes) " · ultra-high-res sensor mode" else "")
+        refreshMpBar()
         restartSession()
-        refreshSettings()
+        if (::settingsSheet.isInitialized &&
+            settingsSheet.visibility == View.VISIBLE) refreshSettings()
     }
 
     private fun pickPhotoAspect(aspect: PhotoSizes.Aspect) {
@@ -1099,9 +1273,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val scaleDetector = ScaleGestureDetector(this,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
-                    val maxZoom = caps?.maxDigitalZoom ?: 1f
-                    zoom = (zoom * detector.scaleFactor).coerceIn(1f, max(maxZoom, 1f))
-                    zoomPill.text = String.format(Locale.US, "%.1f×", zoom)
+                    val (zMin, zMax) = zoomRange()
+                    val maxPinch = max(zMax / max(lensZoomRatio, 0.1f), 1f)
+                    val minPinch = min(zMin / max(lensZoomRatio, 0.1f), 1f)
+                    zoom = (zoom * detector.scaleFactor).coerceIn(minPinch, maxPinch)
+                    zoomPill.text = String.format(Locale.US, "%.1f×", effectiveZoom())
                     zoomPill.visibility = View.VISIBLE
                     mainHandler.removeCallbacks(hideZoom)
                     mainHandler.postDelayed(hideZoom, 1200)
@@ -1121,8 +1297,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     return true
                 }
                 override fun onDoubleTap(e: MotionEvent): Boolean {
-                    zoom = if (zoom > 1.05f) 1f else min(2f, caps?.maxDigitalZoom ?: 1f)
-                    zoomPill.text = String.format(Locale.US, "%.1f×", zoom)
+                    val (_, zMax) = zoomRange()
+                    zoom = if (zoom > 1.05f) 1f
+                    else min(2f, max(zMax / max(lensZoomRatio, 0.1f), 1f))
+                    zoomPill.text = String.format(Locale.US, "%.1f×", effectiveZoom())
                     zoomPill.visibility = View.VISIBLE
                     mainHandler.removeCallbacks(hideZoom)
                     mainHandler.postDelayed(hideZoom, 1200)
@@ -1163,6 +1341,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         if (mode == Mode.WEBCAM) { refreshWebcamSheet(); webcamSheet.visibility = View.VISIBLE }
         else if (::webcamSheet.isInitialized) webcamSheet.visibility = View.GONE
         overlay.showPortraitGuide = mode == Mode.PORTRAIT
+        refreshMpBar()
         applyPreviewProfile()
         refreshTopIcons()
         when (mode) {
@@ -1235,7 +1414,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun switchCamera() {
         if (recording) { showStatus("Stop recording first"); return }
         useFront = !useFront
-        selectedLensId = null; lensFallbackTried = false
+        selectedLensId = null; lensZoomRatio = 1f
         zoom = 1f; afRegions = null; aeRegions = null; retryLowPreview = false
         closeCamera()
         openCamera()
@@ -1275,21 +1454,36 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
      */
     private fun pickCamera() {
         allCaps = DeviceInfo.cameras(cameraManager)
-        val candidates = allCaps.map { it.toCandidate() }
+        // Cameras that failed to open once are treated as hidden
+        // physical lenses from now on: zoom route, never opened again.
+        val candidates = allCaps.map {
+            val c = it.toCandidate()
+            if (c.cameraId in failedOpenIds) c.copy(openable = false) else c
+        }
         lensOptions = LensScanner.buildOptions(candidates, front = useFront)
         val wanted = if (useFront) CameraMetadata.LENS_FACING_FRONT
         else CameraMetadata.LENS_FACING_BACK
-        val selected = selectedLensId?.let { id ->
-            allCaps.firstOrNull { it.cameraId == id && it.facing == wanted }
-        }
-        val mainId = lensOptions.firstOrNull { it.isMain }?.cameraId
-        caps = selected
-            ?: mainId?.let { id -> allCaps.firstOrNull { it.cameraId == id } }
-            ?: allCaps.firstOrNull { it.facing == wanted }
-            ?: allCaps.firstOrNull()
+        val option = selectedLens()
+        val openId = option?.openCameraId
+        // HARD RULE: only ever open an ID in cameraIdList. A hidden
+        // physical lens ID (Samsung "6") must never reach openCamera().
+        val openableIds = cameraManager.cameraIdList.toSet()
+        caps = openId?.takeIf { it in openableIds }
+            ?.let { id -> allCaps.firstOrNull { it.cameraId == id } }
+            ?: lensOptions.firstOrNull { it.isMain }?.openCameraId
+                ?.takeIf { it in openableIds }
+                ?.let { id -> allCaps.firstOrNull { it.cameraId == id } }
+            ?: allCaps.firstOrNull { it.facing == wanted && it.openable }
+            ?: allCaps.firstOrNull { it.openable }
         caps?.let {
             useFront = it.facing == CameraMetadata.LENS_FACING_FRONT
-            if (selectedLensId == null) selectedLensId = it.cameraId
+            if (selectedLensId == null) {
+                selectedLensId = lensOptions.firstOrNull { o -> o.isMain }?.cameraId
+                    ?: it.cameraId
+            }
+            // Keep the zoom ratio in sync with the selected pill.
+            lensOptions.firstOrNull { o -> o.cameraId == selectedLensId }
+                ?.let { o -> lensZoomRatio = o.zoomRatio }
         }
         refreshLensPills()
         runOnUiThread {
@@ -1301,6 +1495,33 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 }
                 evValue?.text = evLabel()
             }
+        }
+    }
+
+    /**
+     * A camera failed to open: remember it, reroute that lens through
+     * zoom on the logical main camera, and reopen — silently. The user
+     * just sees their lens working; no error toast, ever.
+     */
+    private fun fallbackToZoomRoute(failedId: String?) {
+        // Loop guard: if the logical main itself keeps failing (e.g.
+        // another app holds the camera), stop and say so plainly.
+        if (failedId != null && failedId in failedOpenIds &&
+            failedId == lensOptions.firstOrNull { it.isMain }?.openCameraId) {
+            synchronized(lock) { opening = false }
+            showStatus("Camera busy — close other camera apps and reopen GX6 Cam", 4200)
+            return
+        }
+        if (failedId != null) failedOpenIds += failedId
+        synchronized(lock) { opening = false }
+        mainHandler.post {
+            pickCamera()
+            val main = lensOptions.firstOrNull { it.isMain }
+            if (caps == null || caps?.cameraId == failedId) {
+                selectedLensId = main?.cameraId
+                lensZoomRatio = main?.zoomRatio ?: 1f
+            }
+            openCamera()
         }
     }
 
@@ -1323,10 +1544,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     setupSizes()
                     createSession()
                     refreshLensPills()
-                    val lens = lensOptions.firstOrNull { it.cameraId == caps?.cameraId }
+                    val lens = selectedLens()
                     showStatus(
                         if (useFront) "Front camera"
-                        else "${lens?.label ?: "1"}× main lens" +
+                        else "${lens?.label ?: "1"}×" +
                             (lens?.equivMm?.takeIf { it > 0f }
                                 ?.let { " · ${it.toInt()}mm" } ?: "") +
                             if (lensOptions.size > 1)
@@ -1339,30 +1560,32 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         if (cameraDevice === device) cameraDevice = null
                         opening = false
                     }
+                    // Disconnected while opening (hidden physical lens):
+                    // reroute through zoom silently.
+                    if (device.id !in cameraManager.cameraIdList ||
+                        device.id in failedOpenIds) {
+                        fallbackToZoomRoute(device.id)
+                    }
                 }
                 override fun onError(device: CameraDevice, error: Int) {
+                    val failedId = device.id
                     device.close()
                     synchronized(lock) {
                         if (cameraDevice === device) cameraDevice = null
                         opening = false
                     }
-                    // Some phones refuse direct physical-lens access:
-                    // fall back to the main logical camera, honestly.
-                    val mainId = lensOptions.firstOrNull { it.isMain }?.cameraId
-                    if (!lensFallbackTried && mainId != null && selectedLensId != mainId) {
-                        lensFallbackTried = true
-                        selectedLensId = mainId
-                        showStatus("That lens can't open directly on this phone — using main lens", 3600)
-                        mainHandler.post { openCamera() }
-                    } else {
-                        showStatus("Camera error $error — close other camera apps and reopen")
-                    }
+                    // Never surface a raw camera error for a lens tap:
+                    // mark it unopenable and reach it by zoom instead.
+                    Log.w(TAG, "camera $failedId error $error — zoom-route fallback")
+                    fallbackToZoomRoute(failedId)
                 }
             }, bgHandler)
         } catch (e: Exception) {
+            // e.g. CAMERA_DISCONNECTED for a hidden physical ID:
+            // silent zoom-route fallback, no error toast.
+            Log.w(TAG, "openCamera $id failed — zoom-route fallback", e)
             opening = false
-            Log.e(TAG, "openCamera", e)
-            showStatus("Could not open camera: ${e.message}")
+            fallbackToZoomRoute(id)
         }
     }
 
@@ -1409,7 +1632,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         jpegSize = photoSizeChoice?.let { Size(it.width, it.height) }
             ?: map.getOutputSizes(ImageFormat.JPEG)
                 ?.maxByOrNull { it.width.toLong() * it.height }
-        refreshMpPill()
+        refreshMpBar()
+        maybeShowRecommendation()
 
         val videoSizes = map.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
         videoSize = if (mode == Mode.SLOMO && slomoFps() > 60) {
@@ -1593,8 +1817,24 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 evSteps.coerceIn(range.lower, range.upper))
         }
 
-        // Zoom via crop region (works for preview, photo and video alike).
-        cropRegion(chars)?.let { builder.set(CaptureRequest.SCALER_CROP_REGION, it) }
+        // Lens + pinch zoom. CONTROL_ZOOM_RATIO on the logical camera
+        // is how hidden physical lenses (.6/3/5 on Samsung) are really
+        // reached — the HAL switches lenses itself. Crop region is the
+        // fallback where zoom ratio is unavailable (zoom > 1 only).
+        val (zMin, zMax) = zoomRange()
+        val wanted = effectiveZoom()
+        if (Build.VERSION.SDK_INT >= 30 && caps?.logicalMulti == true) {
+            @Suppress("NewApi")
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO,
+                LensScanner.clampZoomRatio(wanted, zMin, zMax))
+            // No crop region here: zoom ratio owns the framing.
+        } else if (Build.VERSION.SDK_INT >= 30 && wanted < 1f) {
+            @Suppress("NewApi")
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO,
+                LensScanner.clampZoomRatio(wanted, zMin, zMax))
+        } else {
+            cropRegion(chars)?.let { builder.set(CaptureRequest.SCALER_CROP_REGION, it) }
+        }
 
         // Stabilisation + quality processing where the phone offers it.
         val ois = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -1647,9 +1887,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun cropRegion(chars: CameraCharacteristics): Rect? {
         val active = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
-        if (zoom <= 1.01f) return active
-        val w = (active.width() / zoom).toInt().coerceAtLeast(16)
-        val h = (active.height() / zoom).toInt().coerceAtLeast(16)
+        val eff = effectiveZoom()
+        if (eff <= 1.01f) return active
+        val w = (active.width() / eff).toInt().coerceAtLeast(16)
+        val h = (active.height() / eff).toInt().coerceAtLeast(16)
         val left = active.left + (active.width() - w) / 2
         val top = active.top + (active.height() - h) / 2
         return Rect(left, top, left + w, top + h)

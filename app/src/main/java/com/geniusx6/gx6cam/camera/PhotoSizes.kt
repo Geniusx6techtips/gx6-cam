@@ -27,6 +27,16 @@ data class PhotoSizeOption(
             else String.format(Locale.US, "%.1f MP", mp)
         }
 
+    /** Compact top-bar label like Samsung's: "200M", "50M", "24M", "12M".
+     *  Nominal sensor classes: 199.8 MP reads 200M, 12.5 MP reads 12M. */
+    val topLabel: String
+        get() {
+            val mp = megapixels
+            val whole = mp.toInt()
+            val shown = if (mp - whole >= 0.75f) whole + 1 else whole
+            return "${shown.coerceAtLeast(1)}M"
+        }
+
     val label: String get() = "$mpLabel · $width×$height"
     val aspectLabel: String get() = PhotoSizes.aspectLabel(aspect)
 }

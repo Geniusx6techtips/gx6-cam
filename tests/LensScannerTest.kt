@@ -67,5 +67,51 @@ fun main() {
     val bareOpts = LensScanner.buildOptions(listOf(bare), front = false)
     check(bareOpts.size == 1 && bareOpts[0].isMain, "bare candidate main")
 
+    // Samsung S26 reality: physical lens IDs are NOT in cameraIdList
+    // (openable=false). Tapping 3x used to openCamera("6") and throw
+    // CAMERA_DISCONNECTED. Now every pill opens the logical main "0"
+    // and reaches the lens via zoom ratio. Bar: .6 1 2 3 5 10.
+    val sLogical = LensCandidate("0", isLogical = true, equivMm = 24f,
+        sensorAreaMm2 = 71f, jpegMp = 200f, hasOis = true, hardwareLevel = 3,
+        openable = true, zoomRatioMin = 0.6f, zoomRatioMax = 100f)
+    val sUltra = LensCandidate("2", parentId = "0", equivMm = 14f,
+        sensorAreaMm2 = 30f, jpegMp = 50f, hardwareLevel = 3, openable = false)
+    val sMainPhys = LensCandidate("3", parentId = "0", equivMm = 24f,
+        sensorAreaMm2 = 71f, jpegMp = 200f, hasOis = true, hardwareLevel = 3,
+        openable = false)
+    val sTele3 = LensCandidate("6", parentId = "0", equivMm = 69f,
+        sensorAreaMm2 = 20f, jpegMp = 10f, hasOis = true, hardwareLevel = 3,
+        openable = false)
+    val sTele5 = LensCandidate("7", parentId = "0", equivMm = 120f,
+        sensorAreaMm2 = 28f, jpegMp = 50f, hasOis = true, hardwareLevel = 3,
+        openable = false)
+    val sOpts = LensScanner.buildOptions(
+        listOf(sLogical, sUltra, sMainPhys, sTele3, sTele5, front), front = false)
+    check(sOpts.map { it.label } == listOf(".6", "1", "2", "3", "5", "10"),
+        "Samsung bar .6/1/2/3/5/10 got ${sOpts.map { it.label }}")
+    check(sOpts.all { it.openCameraId == "0" },
+        "every pill opens logical main only, got ${sOpts.map { it.openCameraId }}")
+    check(sOpts.none { it.openCameraId in setOf("2", "3", "6", "7") },
+        "hidden physical IDs never opened")
+    check(near(sOpts.first { it.label == ".6" }.zoomRatio, 0.58f, 0.05f), ".6 zoom ratio")
+    check(sOpts.first { it.isMain }.zoomRatio == 1f, "1x zoom ratio 1")
+    check(near(sOpts.first { it.label == "3" }.zoomRatio, 2.88f, 0.1f), "3x zoom ratio")
+    check(near(sOpts.first { it.label == "5" }.zoomRatio, 5f, 0.1f), "5x zoom ratio")
+    check(sOpts.first { it.label == "10" }.zoomRatio == 10f, "10x zoom stop")
+    check(sOpts.first { it.label == "3" }.viaZoom, "3x via zoom")
+
+    // No 10x stop invented when the HAL zoom range does not cover it.
+    val shortZoom = sLogical.copy(zoomRatioMax = 5f)
+    val shortOpts = LensScanner.buildOptions(
+        listOf(shortZoom, sUltra, sMainPhys, sTele3, sTele5), front = false)
+    check(shortOpts.none { it.label == "10" }, "no invented 10x")
+    check(shortOpts.any { it.label == "2" }, "2x stop within range")
+
+    // Zoom clamp to the reported range.
+    check(LensScanner.clampZoomRatio(0.6f, 0.6f, 100f) == 0.6f, "clamp .6 kept")
+    check(LensScanner.clampZoomRatio(0.4f, 0.6f, 100f) == 0.6f, "clamp low")
+    check(LensScanner.clampZoomRatio(150f, 0.6f, 100f) == 100f, "clamp high")
+    check(LensScanner.clampZoomRatio(3f, 0f, 0f) == 1f, "clamp degenerate")
+
     println("LensScannerTest: $checks checks passed")
 }

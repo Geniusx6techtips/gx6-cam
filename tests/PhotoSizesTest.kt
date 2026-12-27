@@ -62,5 +62,11 @@ fun main() {
     check(UsbWebcam.verdict(35, false, false).contains("not enabled"), "maker disabled honest")
     check(UsbWebcam.verdict(33, true, true).contains("Android 14"), "old Android honest")
 
+    // Top-bar labels: 200M 50M 24M 12M style.
+    val with24 = PhotoSizes.options(
+        listOf(8160 to 6120, 5712 to 4284, 4000 to 3000), highRes)
+    check(with24.map { it.topLabel } == listOf("200M", "50M", "24M", "12M"),
+        "top bar 200/50/24/12 got ${with24.map { it.topLabel }}")
+
     println("PhotoSizes+UsbWebcam tests: $checks/$checks passed")
 }
