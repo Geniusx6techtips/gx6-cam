@@ -8,7 +8,7 @@ upload. No in-app-camera preview recording, no recompression by GX6 Cam.
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
-## Features (v1.1)
+## Features (v1.2)
 
 - Native Kotlin + Camera2, zero dependencies (no CameraX/AndroidX), ~900 KB APK
 - Dark GX UI (red / green / black), TextureView preview at the highest
@@ -22,7 +22,24 @@ no watermarks, no feature locks.
 - **Lens scan**: finds every real physical lens, starts on the best
   main lens (1x), pills (.6/2/3/5…) switch to the actual ultra-wide /
   tele hardware; honest fallback if a phone blocks direct access
-- Modes: **Slo-mo · Video · Photo · Portrait · Night**
+- **Megapixel selector**: scans the JPEG sizes each lens really
+  supports — including ultra-high-resolution sensor sizes (200 MP
+  class) where Android exposes them — and offers a clean ladder
+  (e.g. 200 / 50 / 12 MP) with aspect options (Full / 4:3 / 16:9 /
+  1:1 as supported). Default is the largest (best quality), choice
+  remembered per lens, MP pill in the viewfinder.
+- Modes: **Slo-mo · Video · Photo · Portrait · Night · Webcam**
+  - *Webcam* = native **USB UVC only** (no Wi-Fi/browser streaming):
+    plug into a PC, tap the USB notification, choose **Webcam** —
+    Windows sees a standard UVC camera with its built-in driver,
+    nothing to install on the PC. GX6 Cam detects support
+    (Android 14+ DeviceAsWebcam), shows live USB state and exact
+    steps, and releases the camera when webcam mode starts. Honest
+    limit: switching the USB function is a system job no normal app
+    can do or add where the maker disabled it. Galaxy S26 / One UI
+    8.5 supports it natively: up to 1080p60 on Windows, 720p30 on
+    Mac, video only (use the PC mic), front/rear + 0.6x/1x/2x + HD
+    toggle in the system webcam preview.
   - *Slo-mo* = real constrained high-speed capture (120/240 fps)
     where the lens supports it, else 60 fps — the app says which
   - *Portrait* = Natural colour profile + centre 4:5 crop guide and crop.
@@ -134,7 +151,7 @@ No Gradle/Android Studio needed — JDK 17 + Kotlin + Android SDK 34:
 
 In this workspace the script defaults to `../.toolchains/`; elsewhere set
 `JAVA_HOME`, `KOTLINC` and `ANDROID_SDK_ROOT`. Gradle files are included
-for Android Studio (`com.geniusx6.gx6cam`, version 1.1, code 2, minSdk 26,
+for Android Studio (`com.geniusx6.gx6cam`, version 1.2, code 3, minSdk 26,
 targetSdk 34).
 
 Release signing: see `SIGNING.md`.
@@ -146,6 +163,8 @@ app/src/main/java/com/geniusx6/gx6cam/
   MainActivity.kt          UI + Camera2 engine (preview/photo/video/modes)
   GxFileProvider.kt        read-only FileProvider for full-quality shares
   camera/DeviceInfo.kt     device + camera capability auto-detect
+  camera/PhotoSizes.kt     megapixel/aspect selector logic
+  camera/UsbWebcam.kt      USB UVC webcam detection + steps
   colour/ColourProfiles.kt Natural / Vivid / Native colour science
   ui/GxTheme.kt            GX design tokens + view factories
   ui/CameraOverlayView.kt  grid, focus ring, Portrait crop guide

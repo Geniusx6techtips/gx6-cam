@@ -32,3 +32,13 @@ trap 'rm -rf "$OUT"' EXIT
   tests/LensScannerTest.kt \
   -include-runtime -d "$OUT/lens-tests.jar"
 "$JAVA_HOME/bin/java" -jar "$OUT/lens-tests.jar"
+
+"$KOTLINC" \
+  app/src/main/java/com/geniusx6/gx6cam/camera/PhotoSizes.kt \
+  app/src/main/java/com/geniusx6/gx6cam/camera/UsbWebcam.kt \
+  tests/stubs/android/os/BuildStub.kt \
+  tests/stubs/android/content/ContextStub.kt \
+  tests/stubs/android/content/pm/PackageManagerStub.kt \
+  tests/PhotoSizesTest.kt \
+  -include-runtime -d "$OUT/photo-tests.jar"
+"$JAVA_HOME/bin/java" -jar "$OUT/photo-tests.jar"

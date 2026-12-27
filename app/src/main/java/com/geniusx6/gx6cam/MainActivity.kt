@@ -15,7 +15,10 @@ package com.geniusx6.gx6cam
 
 import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.Context
+import android.content.IntentFilter
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -77,6 +80,10 @@ import com.geniusx6.gx6cam.camera.CameraCaps
 import com.geniusx6.gx6cam.camera.DeviceInfo
 import com.geniusx6.gx6cam.camera.LensOption
 import com.geniusx6.gx6cam.camera.LensScanner
+import com.geniusx6.gx6cam.camera.PhotoSizeOption
+import com.geniusx6.gx6cam.camera.PhotoSizes
+import com.geniusx6.gx6cam.camera.UsbWebcam
+import com.geniusx6.gx6cam.camera.UsbWebcamStatus
 import com.geniusx6.gx6cam.colour.ColourProfiles
 import com.geniusx6.gx6cam.ui.CameraOverlayView
 import com.geniusx6.gx6cam.ui.Gx
@@ -96,7 +103,7 @@ import kotlin.math.min
 
 class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
-    private enum class Mode { SLOMO, VIDEO, PHOTO, PORTRAIT, NIGHT }
+    private enum class Mode { SLOMO, VIDEO, PHOTO, PORTRAIT, NIGHT, WEBCAM }
     private enum class FlashMode { OFF, AUTO, ON }
 
     // ---- settings (persisted) ----
@@ -108,6 +115,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var wbLocked = false
     private var flashMode = FlashMode.OFF
     private var hdrOn = true
+    private var photoAspect = PhotoSizes.Aspect.FULL
+    private var photoSizeChoice: PhotoSizeOption? = null
 
     // ---- UI ----
     private lateinit var textureView: TextureView
@@ -125,6 +134,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private lateinit var lensRow: LinearLayout
     private lateinit var modeScroll: HorizontalScrollView
     private val lensPills = mutableMapOf<String, TextView>()
+    private lateinit var mpPill: TextView
+    private lateinit var webcamSheet: FrameLayout
+    private lateinit var webcamContent: LinearLayout
+    private var usbConnected = false
+    private var uvcActive = false
     private lateinit var settingsSheet: FrameLayout
     private lateinit var settingsContent: LinearLayout
     private lateinit var permissionOverlay: FrameLayout
@@ -210,6 +224,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     override fun onResume() {
         super.onResume()
+        registerUsbReceiver()
         startBgThread()
         if (orientationListener.canDetectOrientation()) orientationListener.enable()
         if (hasCameraPermission()) {
@@ -221,6 +236,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     override fun onPause() {
+        unregisterUsbReceiver()
         if (recording) stopRecording(restart = false)
         closeCamera()
         stopBgThread()
@@ -240,6 +256,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         flashMode = try {
             FlashMode.valueOf(prefs.getString("flash", "OFF") ?: "OFF")
         } catch (_: Exception) { FlashMode.OFF }
+        photoAspect = try {
+            PhotoSizes.Aspect.valueOf(prefs.getString("photoAspect", "FULL") ?: "FULL")
+        } catch (_: Exception) { PhotoSizes.Aspect.FULL }
     }
 
     private fun savePrefs() {
@@ -251,6 +270,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             .putBoolean("wbLock", wbLocked)
             .putString("flash", flashMode.name)
             .putBoolean("hdr", hdrOn)
+            .putString("photoAspect", photoAspect.name)
             .apply()
     }
 
@@ -299,6 +319,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         root.addView(buildBottomBar(), FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.BOTTOM
         })
+
+        webcamSheet = buildWebcamSheet()
+        root.addView(webcamSheet, FrameLayout.LayoutParams(-1, -1))
 
         settingsSheet = buildSettingsSheet()
         root.addView(settingsSheet, FrameLayout.LayoutParams(-1, -1))
@@ -394,6 +417,21 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             setBackgroundColor(0xD9000000.toInt())
             setPadding(0, dp(6), 0, dp(16))
         }
+
+        // Megapixel pill — real supported sizes for this lens, tap to change.
+        mpPill = label("", 12f, 0xE6FFFFFF.toInt(), bold = true).apply {
+            background = rounded(0x73000000, Gx.Radius.pill, 0x33FFFFFF)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            isClickable = true; isFocusable = true
+            contentDescription = "Photo megapixels — tap to change"
+            setOnClickListener { openSettings() }
+        }
+        val mpRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(2))
+            addView(mpPill)
+        }
+        bottom.addView(mpRow)
 
         // Lens pills — real physical lenses found by scanning the phone.
         lensRow = LinearLayout(this).apply {
@@ -540,7 +578,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun modeTitle(m: Mode): String = when (m) {
         Mode.SLOMO -> "SLO-MO"; Mode.VIDEO -> "VIDEO"; Mode.PHOTO -> "PHOTO"
-        Mode.PORTRAIT -> "PORTRAIT"; Mode.NIGHT -> "NIGHT"
+        Mode.PORTRAIT -> "PORTRAIT"; Mode.NIGHT -> "NIGHT"; Mode.WEBCAM -> "WEBCAM"
     }
 
     private fun isVideoLike(m: Mode = mode): Boolean = m == Mode.VIDEO || m == Mode.SLOMO
@@ -712,6 +750,62 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             layoutParams = lp
         })
 
+        c.addView(sectionTitle("PHOTO SIZE — MEGAPIXELS THIS LENS SUPPORTS"))
+        val aspects = caps?.let {
+            PhotoSizes.availableAspects(
+                it.jpegSizes.map { s2 -> s2.width to s2.height },
+                it.highResJpegSizes.map { s2 -> s2.width to s2.height })
+        } ?: listOf(PhotoSizes.Aspect.FULL)
+        if (photoAspect !in aspects) photoAspect = PhotoSizes.Aspect.FULL
+        c.addView(optionRow(aspects.map { it.title to (photoAspect == it) }) { i ->
+            pickPhotoAspect(aspects[i])
+        })
+        val sizeOptions = currentPhotoOptions()
+        if (sizeOptions.isEmpty()) {
+            c.addView(label("Scanning supported sizes…", 13f, Gx.Color.textMuted,
+                gravity = Gravity.START).apply { setPadding(0, dp(8), 0, 0) })
+        } else {
+            sizeOptions.chunked(3).forEach { chunk ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0)
+                }
+                chunk.forEachIndexed { i, option ->
+                    if (i > 0) row.addView(spacer(dp(8)))
+                    val active = photoSizeChoice?.let {
+                        it.width == option.width && it.height == option.height
+                    } == true
+                    row.addView(chip(option.mpLabel, active) { pickPhotoSize(option) },
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                }
+                repeat(3 - chunk.size) {
+                    row.addView(spacer(dp(8)))
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                }
+                c.addView(row)
+            }
+            c.addView(label(
+                "Selected: ${photoSizeChoice?.label ?: "—"}" +
+                    (if (photoSizeChoice?.highRes == true)
+                        " (ultra-high-res sensor mode)" else "") +
+                    ". Only real sizes from this lens are listed; the " +
+                    "largest is the default best quality. Smaller sizes " +
+                    "shoot faster and share quicker.",
+                12f, Gx.Color.textMuted, gravity = Gravity.START
+            ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
+        }
+
+        c.addView(sectionTitle("USB WEBCAM — PHONE AS PC CAMERA"))
+        val ws = webcamStatus()
+        c.addView(label(ws.headline, 13f, Gx.Color.textSecondary,
+            gravity = Gravity.START).apply { setLineSpacing(0f, 1.3f) })
+        c.addView(chip("Webcam setup + exact steps", ws.supported) {
+            settingsSheet.visibility = View.GONE
+            selectMode(Mode.WEBCAM)
+        }.apply {
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8)
+            layoutParams = lp
+        })
+
         c.addView(sectionTitle("COLOUR PROFILE  (preview + photos)"))
         val profiles = listOf(
             ColourProfiles.Profile.NATURAL to "Natural",
@@ -730,7 +824,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             12f, Gx.Color.textMuted, gravity = Gravity.START
         ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
 
-        c.addView(sectionTitle("PHOTO QUALITY  (max sensor size always)"))
+        c.addView(sectionTitle("PHOTO QUALITY  (JPEG compression)"))
         val qualities = listOf(100 to "Max 100", 95 to "High 95", 88 to "Balanced 88")
         c.addView(optionRow(qualities.map { it.second to (jpegQuality == it.first) }) { i ->
             jpegQuality = qualities[i].first; savePrefs(); refreshSettings()
@@ -763,9 +857,175 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         ).apply { setLineSpacing(0f, 1.3f) })
 
         c.addView(label(
-            "GX6 Cam v1.1 by GeniusX6 (Adhip Pandey) — free, unlimited",
+            "GX6 Cam v1.2 by GeniusX6 (Adhip Pandey) — free, unlimited",
             12f, Gx.Color.textSecondary, bold = true
         ).apply { setPadding(0, dp(20), 0, 0) })
+    }
+
+
+    // ------------------------------------------- megapixels + USB webcam
+    private fun currentPhotoOptions(): List<PhotoSizeOption> {
+        val c = caps ?: return emptyList()
+        return PhotoSizes.options(
+            c.jpegSizes.map { it.width to it.height },
+            c.highResJpegSizes.map { it.width to it.height },
+            photoAspect
+        )
+    }
+
+    private fun refreshMpPill() {
+        if (!::mpPill.isInitialized) return
+        runOnUiThread {
+            val choice = photoSizeChoice
+            mpPill.text = if (choice != null)
+                "${choice.mpLabel} · ${choice.aspectLabel}  ▾" else "Photo size  ▾"
+            mpPill.visibility = if (isVideoLike() || mode == Mode.WEBCAM) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun pickPhotoSize(option: PhotoSizeOption) {
+        photoSizeChoice = option
+        caps?.cameraId?.let {
+            prefs.edit().putString("photoSize_$it", "${option.width}x${option.height}").apply()
+        }
+        showStatus("Photo ${option.label}" +
+            if (option.highRes) " · ultra-high-res sensor mode" else "")
+        restartSession()
+        refreshSettings()
+    }
+
+    private fun pickPhotoAspect(aspect: PhotoSizes.Aspect) {
+        photoAspect = aspect
+        savePrefs()
+        // Re-resolve against the new aspect; default back to best quality.
+        val options = currentPhotoOptions()
+        photoSizeChoice = options.firstOrNull()
+        photoSizeChoice?.let { pickPhotoSize(it) } ?: refreshSettings()
+    }
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            usbConnected = intent?.getBooleanExtra("connected", false) == true
+            val wasUvc = uvcActive
+            uvcActive = intent?.getBooleanExtra("uvc", false) == true
+            if (uvcActive && !wasUvc) {
+                // System webcam service needs the camera: release ours.
+                closeCamera()
+                showStatus("Webcam mode ON — PC sees this phone as a USB camera", 4200)
+            }
+            if (::webcamSheet.isInitialized && webcamSheet.visibility == View.VISIBLE)
+                refreshWebcamSheet()
+        }
+    }
+    private var usbReceiverRegistered = false
+
+    private fun registerUsbReceiver() {
+        if (usbReceiverRegistered) return
+        try {
+            registerReceiver(usbReceiver,
+                IntentFilter("android.hardware.usb.action.USB_STATE"))
+            usbReceiverRegistered = true
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterUsbReceiver() {
+        if (!usbReceiverRegistered) return
+        try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}
+        usbReceiverRegistered = false
+    }
+
+    private fun webcamStatus(): UsbWebcamStatus =
+        UsbWebcam.probe(this, usbConnected, uvcActive)
+
+    private fun openUsbSettings() {
+        val actions = listOf(
+            "android.settings.USB_SETTINGS",
+            "android.settings.CONNECTED_DEVICE_SETTINGS",
+            Settings.ACTION_SETTINGS
+        )
+        for (action in actions) {
+            try {
+                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {}
+        }
+        toast("Plug in USB, then tap the USB notification and choose Webcam")
+    }
+
+    private fun buildWebcamSheet(): FrameLayout {
+        val sheet = FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { visibility = View.GONE }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            isClickable = true
+        }
+        val scroll = ScrollView(this)
+        webcamContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(webcamContent)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        sheet.addView(panel, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.BOTTOM
+            leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(10)
+        })
+        return sheet
+    }
+
+    private fun refreshWebcamSheet() {
+        if (!::webcamContent.isInitialized) return
+        val c = webcamContent
+        c.removeAllViews()
+        val status = webcamStatus()
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(label("USB WEBCAM", 18f, Gx.Color.textPrimary, bold = true,
+            gravity = Gravity.START))
+        titleRow.addView(spacer(0, weight = 1f))
+        titleRow.addView(chip("Done") { webcamSheet.visibility = View.GONE })
+        c.addView(titleRow)
+        c.addView(label(status.headline, 15f,
+            if (status.supported || status.uvcActive) Gx.Color.brandGreenBright
+            else Gx.Color.warning, bold = true, gravity = Gravity.START)
+            .apply { setPadding(0, dp(12), 0, dp(6)); setLineSpacing(0f, 1.25f) })
+        c.addView(label(status.detail, 13f, Gx.Color.textSecondary,
+            gravity = Gravity.START).apply { setLineSpacing(0f, 1.3f) })
+        c.addView(label(
+            "USB: ${if (usbConnected) "connected" else "not connected"} · " +
+                "Android ${Build.VERSION.RELEASE} · " +
+                "system webcam service: ${if (status.servicePresent) "found" else "not found"}",
+            12f, Gx.Color.textMuted, gravity = Gravity.START
+        ).apply { setPadding(0, dp(10), 0, 0) })
+        c.addView(sectionTitle("EXACT STEPS"))
+        UsbWebcam.steps.forEachIndexed { i, step ->
+            c.addView(label("${i + 1}. $step", 13f, Gx.Color.textSecondary,
+                gravity = Gravity.START).apply {
+                setPadding(0, dp(4), 0, 0); setLineSpacing(0f, 1.3f)
+            })
+        }
+        c.addView(label(
+            "Honest limit: switching the phone to a UVC camera is a system " +
+                "function (Android DeviceAsWebcam). No normal app can do it " +
+                "for you or add it where the maker disabled it — GX6 Cam " +
+                "detects support, releases the camera when webcam mode " +
+                "starts, and guides the taps. Lens/zoom/HD are controlled " +
+                "in the system webcam preview notification.",
+            12f, Gx.Color.textMuted, gravity = Gravity.START
+        ).apply { setPadding(0, dp(14), 0, 0); setLineSpacing(0f, 1.3f) })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
+        }
+        row.addView(chip("Open USB settings", active = true) { openUsbSettings() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(spacer(dp(8)))
+        row.addView(chip("Refresh status") { refreshWebcamSheet() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(row)
     }
 
     // ---------------------------------------------------- permission overlay
@@ -900,6 +1160,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val wasVideo = isVideoLike()
         mode = newMode
         refreshModeUi()
+        if (mode == Mode.WEBCAM) { refreshWebcamSheet(); webcamSheet.visibility = View.VISIBLE }
+        else if (::webcamSheet.isInitialized) webcamSheet.visibility = View.GONE
         overlay.showPortraitGuide = mode == Mode.PORTRAIT
         applyPreviewProfile()
         refreshTopIcons()
@@ -913,6 +1175,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 "Video · ${videoSize?.let { "${it.width}×${it.height}" } ?: "4K if supported"}" +
                     if (hasAudioPermission()) "" else " · silent (no mic permission)")
             Mode.PORTRAIT -> showStatus("Portrait · centre subject in the oval · Natural · no fake blur", 3600)
+            Mode.WEBCAM -> showStatus("USB webcam — plug into PC, tap USB notification, choose Webcam", 4200)
             Mode.NIGHT -> showStatus(
                 if (caps?.manualSensor == true)
                     "Night · longer exposure, ISO capped — hold steady"
@@ -1133,8 +1396,20 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val chars = cameraManager.getCameraCharacteristics(id)
         val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return
 
-        jpegSize = map.getOutputSizes(ImageFormat.JPEG)
-            ?.maxByOrNull { it.width.toLong() * it.height }
+        // Megapixel selector: only sizes this lens really supports
+        // (incl. ultra-high-res, e.g. 200 MP), saved choice per lens,
+        // default = largest = best quality.
+        val options = currentPhotoOptions()
+        val saved = prefs.getString("photoSize_$id", "")?.split("x")
+        photoSizeChoice = PhotoSizes.resolve(
+            options,
+            saved?.getOrNull(0)?.toIntOrNull() ?: 0,
+            saved?.getOrNull(1)?.toIntOrNull() ?: 0
+        )
+        jpegSize = photoSizeChoice?.let { Size(it.width, it.height) }
+            ?: map.getOutputSizes(ImageFormat.JPEG)
+                ?.maxByOrNull { it.width.toLong() * it.height }
+        refreshMpPill()
 
         val videoSizes = map.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
         videoSize = if (mode == Mode.SLOMO && slomoFps() > 60) {
@@ -1285,6 +1560,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             builder.set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR)
         } else {
             builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            @Suppress("NewApi")
+            builder.set(
+                CaptureRequest.SENSOR_PIXEL_MODE,
+                if (photoSizeChoice?.highRes == true)
+                    CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION
+                else CameraMetadata.SENSOR_PIXEL_MODE_DEFAULT
+            )
         }
         if (mode == Mode.SLOMO && slomoFps() > 60) {
             val fps = slomoFps()
@@ -1438,7 +1722,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun onShutter() {
-        if (isVideoLike()) {
+        if (mode == Mode.WEBCAM) {
+            refreshWebcamSheet(); webcamSheet.visibility = View.VISIBLE
+        } else if (isVideoLike()) {
             if (recording) stopRecording() else startRecording()
         } else {
             capturePhoto()

@@ -42,7 +42,12 @@ data class CameraCaps(
     val equivFocalMm: Float = 0f,
     val hdrScene: Boolean = false,
     val highSpeedMaxFps: Int = 0,
-    val highSpeedSizes: List<Size> = emptyList()
+    val highSpeedSizes: List<Size> = emptyList(),
+    /** Every JPEG size this lens supports (megapixel selector). */
+    val jpegSizes: List<Size> = emptyList(),
+    /** Ultra-high-resolution JPEG sizes (e.g. 200 MP), API 31+ UHR sensor. */
+    val highResJpegSizes: List<Size> = emptyList(),
+    val ultraHighRes: Boolean = false
 ) {
     val isPhysical: Boolean get() = parentId != null
     fun toCandidate(): LensCandidate = LensCandidate(
@@ -164,7 +169,18 @@ object DeviceInfo {
                 focals.firstOrNull() ?: 0f, sensorSize?.width ?: 0f, sensorSize?.height ?: 0f),
             hdrScene = sceneModes.contains(CameraMetadata.CONTROL_SCENE_MODE_HDR),
             highSpeedMaxFps = hsMaxFps,
-            highSpeedSizes = hsSizes
+            highSpeedSizes = hsSizes,
+            jpegSizes = map?.getOutputSizes(ImageFormat.JPEG)?.toList() ?: emptyList(),
+            highResJpegSizes = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                try {
+                    @Suppress("NewApi")
+                    map?.getHighResolutionOutputSizes(ImageFormat.JPEG)?.toList()
+                        ?: emptyList()
+                } catch (_: Exception) { emptyList() }
+            } else emptyList(),
+            ultraHighRes = android.os.Build.VERSION.SDK_INT >= 31 &&
+                capsArr.contains(
+                    CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)
         )
     }
 
@@ -200,6 +216,7 @@ object DeviceInfo {
         if (caps.rawCapable) feats += "RAW capable"
         if (caps.hdrScene) feats += "HDR scene"
         if (caps.highSpeedMaxFps > 60) feats += "slo-mo ${caps.highSpeedMaxFps}fps"
+        if (caps.ultraHighRes) feats += "ultra-high-res sensor"
         sb.append(if (feats.isEmpty()) "No flash / OIS / manual sensor reported"
                   else feats.joinToString(" · "))
         return sb.toString()

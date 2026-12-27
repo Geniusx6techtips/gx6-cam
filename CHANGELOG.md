@@ -2,6 +2,22 @@
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
 
+## 1.2 — 2026-12-27
+
+Megapixel selector: scans the JPEG sizes each lens really supports
+(including ultra-high-resolution sensor sizes, e.g. 200 MP where
+Android exposes them), shows a clean ladder (200 / 50 / 12 MP style)
+with aspect options (Full / 4:3 / 16:9 / 1:1 as supported), default
+largest = best quality, choice remembered per lens, MP pill in the
+viewfinder. USB WEBCAM mode: native UVC only — no Wi-Fi/browser
+streaming. Detects Android 14+ DeviceAsWebcam support
+(ro.usb.uvc.enabled / system service), live USB state, releases the
+camera when webcam mode starts, exact steps + USB settings shortcut.
+Honest: switching to UVC is a system function no normal app can do;
+Galaxy S26 / One UI 8.5 supports it natively (plug in, tap USB
+notification, choose Webcam; Windows inbox UVC driver, up to
+1080p60, video only). Logic unit-tested (`tests/PhotoSizesTest.kt`).
+
 ## 1.1 — 2026-12-27
 
 Clean viewfinder redesign (original GX6 design, iPhone-inspired layout,
