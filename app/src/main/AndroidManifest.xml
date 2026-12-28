@@ -15,6 +15,16 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- In-app updater (v1.4): internet is used ONLY to check GitHub
+         Releases for a newer GX6 Cam and to download that update.
+         No tracking, no analytics, no accounts — photos and videos
+         never leave the phone unless the user shares them. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets Android show its install prompt for a downloaded GX6 Cam
+         update. The user still taps Install once — sideloaded apps
+         cannot install silently — and can revoke this in Android
+         Settings at any time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Detect the system USB-webcam service (package visibility). -->
     <queries>
@@ -29,6 +39,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.GX6Cam">
 
@@ -55,5 +66,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Serves the downloaded update APK to Android's installer.
+             Not exported; the install intent grants read access to
+             that one file in cache/updates only. -->
+        <provider
+            android:name=".update.ApkProvider"
+            android:authorities="com.geniusx6.gx6cam.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

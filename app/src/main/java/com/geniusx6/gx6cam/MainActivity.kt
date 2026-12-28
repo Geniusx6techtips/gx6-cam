@@ -11,10 +11,16 @@
 //    sensor control; otherwise auto-exposure + high-quality noise reduction.
 //  • Colour profiles apply to preview + photos. Video records native
 //    colour (MediaRecorder has no colour-matrix stage without a GL pipe).
+//  • v1.4 in-app updater: checks GitHub Releases in the background
+//    (throttled, never while recording) and can download + hand an
+//    update to Android's installer. Internet is used only for that
+//    check/download — no tracking, no analytics, no accounts, and
+//    photos never leave the phone unless the user shares them.
 package com.geniusx6.gx6cam
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.Context
@@ -72,6 +78,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -87,6 +94,12 @@ import com.geniusx6.gx6cam.camera.Recommendation
 import com.geniusx6.gx6cam.camera.UsbWebcam
 import com.geniusx6.gx6cam.camera.UsbWebcamStatus
 import com.geniusx6.gx6cam.colour.ColourProfiles
+import com.geniusx6.gx6cam.update.ApkProvider
+import com.geniusx6.gx6cam.update.Changelog
+import com.geniusx6.gx6cam.update.ReleaseInfo
+import com.geniusx6.gx6cam.update.UpdateCheck
+import com.geniusx6.gx6cam.update.UpdateLogic
+import com.geniusx6.gx6cam.update.Updater
 import com.geniusx6.gx6cam.ui.CameraOverlayView
 import com.geniusx6.gx6cam.ui.Gx
 import com.geniusx6.gx6cam.ui.chip
@@ -99,6 +112,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -198,6 +212,20 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private val lock = Any()
     private var zoomUpdatePending = false
 
+    // ---- in-app updater (v1.4) ----
+    // Separate thread so a slow check/download can never touch the
+    // camera preview, capture or video paths.
+    private val updateIo = Executors.newSingleThreadExecutor()
+    private var updateBusy = false            // check or download running
+    private var updateDialogShowing = false
+    private var pendingUpdatePrompt: ReleaseInfo? = null // found while busy shooting
+    private var pendingInstallFile: File? = null          // downloaded, awaiting permission
+    private var awaitingInstallPermission = false
+    @Volatile private var downloadCancelled = false
+    private var updateStatusText = ""
+    private var updateStatusView: TextView? = null
+    private var updateCheckChip: TextView? = null
+
     private val orientationListener by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(orientation: Int) {
@@ -231,10 +259,38 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             permissionOverlay.visibility = View.VISIBLE
             requestPermissions()
         }
+        // v1.4 updater: background GitHub check well after the
+        // viewfinder is up. Throttled to once per 6 hours, silent
+        // unless an update exists, never blocks preview/capture.
+        mainHandler.postDelayed({ backgroundUpdateCheck() }, 4_000)
     }
 
     override fun onResume() {
         super.onResume()
+        // Back from Android Settings after allowing installs: finish
+        // the update already downloaded, no re-download needed.
+        if (awaitingInstallPermission) {
+            awaitingInstallPermission = false
+            val file = pendingInstallFile
+            if (file != null && canInstallPackages()) {
+                pendingInstallFile = null
+                mainHandler.postDelayed({ launchInstaller(file) }, 400)
+            } else {
+                setUpdateStatus(
+                    "Update downloaded, but Android still needs your OK " +
+                        "to let GX6 Cam install it. Tap \u201cCheck for " +
+                        "updates\u201d in Settings and try again when ready."
+                )
+                toast("Install not allowed yet, so the update was not installed.")
+            }
+        } else if (pendingUpdatePrompt != null && !recording &&
+            ::permissionOverlay.isInitialized &&
+            permissionOverlay.visibility != View.VISIBLE
+        ) {
+            val release = pendingUpdatePrompt
+            pendingUpdatePrompt = null
+            if (release != null) mainHandler.postDelayed({ showUpdatePrompt(release) }, 600)
+        }
         registerUsbReceiver()
         startBgThread()
         if (orientationListener.canDetectOrientation()) orientationListener.enable()
@@ -253,6 +309,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         stopBgThread()
         orientationListener.disable()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        downloadCancelled = true
+        updateIo.shutdownNow()
+        super.onDestroy()
     }
 
     private fun loadPrefs() {
@@ -926,8 +988,55 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             12f, Gx.Color.textMuted, gravity = Gravity.START
         ).apply { setLineSpacing(0f, 1.3f) })
 
+        c.addView(sectionTitle("UPDATES"))
+        c.addView(label("GX6 Cam ${currentVersion()}", 15f, Gx.Color.textPrimary,
+            bold = true, gravity = Gravity.START))
         c.addView(label(
-            "GX6 Cam v1.3 by GeniusX6 (Adhip Pandey) — free, unlimited",
+            "GX6 Cam checks GitHub for a newer version in the " +
+                "background (at most once every 6 hours, never while " +
+                "you're recording) and only speaks up when one is " +
+                "found. Updates download inside the app; Android then " +
+                "asks you to tap Install once — sideloaded apps can't " +
+                "install silently, and that's a good thing.\n" +
+                "Internet is used only for that GitHub update check " +
+                "and download. No tracking, no analytics, no " +
+                "accounts — your photos and videos never leave this " +
+                "phone unless you share them.",
+            12f, Gx.Color.textMuted, gravity = Gravity.START
+        ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
+        val status = label(updateStatusText, 13f, Gx.Color.textSecondary,
+            gravity = Gravity.START).apply {
+            setPadding(0, dp(10), 0, 0)
+            visibility = if (updateStatusText.isBlank()) View.GONE else View.VISIBLE
+        }
+        updateStatusView = status
+        c.addView(status)
+        val checkChip = chip("Check for updates", active = true) {
+            manualUpdateCheck()
+        }.apply {
+            gravity = Gravity.CENTER
+            isEnabled = !updateBusy
+            alpha = if (updateBusy) 0.5f else 1f
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            layoutParams = lp
+        }
+        updateCheckChip = checkChip
+        c.addView(checkChip)
+
+        c.addView(sectionTitle("WHAT'S NEW"))
+        for (entry in Changelog.entries) {
+            c.addView(label(
+                "GX6 Cam ${entry.version} — ${entry.date}",
+                13f, Gx.Color.textPrimary, bold = true, gravity = Gravity.START
+            ).apply { setPadding(0, dp(8), 0, 0) })
+            c.addView(label(entry.notes, 12f, Gx.Color.textMuted,
+                gravity = Gravity.START).apply {
+                setPadding(0, dp(3), 0, 0); setLineSpacing(0f, 1.3f)
+            })
+        }
+
+        c.addView(label(
+            "GX6 Cam ${currentVersion()} by GeniusX6 (Adhip Pandey) — free, unlimited",
             12f, Gx.Color.textSecondary, bold = true
         ).apply { setPadding(0, dp(20), 0, 0) })
     }
@@ -2197,6 +2306,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         // Fresh recorder + session, ready for the next take.
         if (restart && isVideoLike() && cameraDevice != null) restartSession()
+        // An update found while recording prompts only now.
+        val pending = pendingUpdatePrompt
+        if (pending != null) {
+            pendingUpdatePrompt = null
+            mainHandler.postDelayed({ showUpdatePrompt(pending) }, 800)
+        }
     }
 
     // -------------------------------------------------------- storage / share
@@ -2360,7 +2475,312 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         textureView.setTransform(matrix)
     }
 
+    // ------------------------------------------------- in-app updater (v1.4)
+    private fun currentVersion(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName
+            ?.takeIf { it.isNotBlank() } ?: FALLBACK_VERSION
+    } catch (e: Exception) {
+        FALLBACK_VERSION
+    }
+
+    private fun setUpdateStatus(text: String) {
+        updateStatusText = text
+        updateStatusView?.apply {
+            this.text = text
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun setUpdateBusy(busy: Boolean) {
+        updateBusy = busy
+        updateCheckChip?.apply {
+            isEnabled = !busy
+            alpha = if (busy) 0.5f else 1f
+        }
+    }
+
+    // Background check on launch: throttled to once per 6 hours,
+    // completely silent unless a newer version is found. Runs on its
+    // own thread after the viewfinder is up, and the prompt is held
+    // while recording or while the permission overlay is showing —
+    // it never covers or interrupts shooting.
+    private fun backgroundUpdateCheck() {
+        if (updateBusy || updateDialogShowing) return
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("lastUpdateCheckMs", 0L) < UPDATE_CHECK_INTERVAL_MS) return
+        setUpdateBusy(true)
+        updateIo.execute {
+            val result = Updater.checkLatest(currentVersion())
+            mainHandler.post {
+                setUpdateBusy(false)
+                if (isFinishing || isDestroyed) return@post
+                when (result) {
+                    is UpdateCheck.Ok -> {
+                        prefs.edit().putLong("lastUpdateCheckMs",
+                            System.currentTimeMillis()).apply()
+                        val release = result.release
+                        if (UpdateLogic.isNewer(release.version, currentVersion()) &&
+                            release.apk != null &&
+                            release.version != prefs.getString("dismissedUpdateVersion", null)
+                        ) {
+                            if (recording ||
+                                (::permissionOverlay.isInitialized &&
+                                    permissionOverlay.visibility == View.VISIBLE)
+                            ) pendingUpdatePrompt = release
+                            else showUpdatePrompt(release)
+                        }
+                    }
+                    is UpdateCheck.Err -> {
+                        // Silent in the background. Rate-limiting still
+                        // stamps the throttle so we back off properly.
+                        if (result.rateLimited) {
+                            prefs.edit().putLong("lastUpdateCheckMs",
+                                System.currentTimeMillis()).apply()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Manual check from Settings: bypasses the 6-hour throttle and
+    // the "Later" dismissal, and always reports a result.
+    private fun manualUpdateCheck() {
+        if (updateBusy) return
+        setUpdateBusy(true)
+        setUpdateStatus("Checking for updates…")
+        updateIo.execute {
+            val result = Updater.checkLatest(currentVersion())
+            mainHandler.post {
+                setUpdateBusy(false)
+                if (isFinishing || isDestroyed) return@post
+                when (result) {
+                    is UpdateCheck.Ok -> {
+                        prefs.edit().putLong("lastUpdateCheckMs",
+                            System.currentTimeMillis()).apply()
+                        val release = result.release
+                        when {
+                            !UpdateLogic.isNewer(release.version, currentVersion()) ->
+                                setUpdateStatus(
+                                    "You're up to date — GX6 Cam ${currentVersion()} " +
+                                        "is the latest version."
+                                )
+                            release.apk == null -> setUpdateStatus(
+                                "GX6 Cam ${release.version} is out, but no APK was " +
+                                    "attached to the release yet. Try again later, or " +
+                                    "download it from GitHub Releases."
+                            )
+                            else -> {
+                                setUpdateStatus(
+                                    "Update available: GX6 Cam ${release.version} " +
+                                        "(you have ${currentVersion()})."
+                                )
+                                showUpdatePrompt(release)
+                            }
+                        }
+                    }
+                    is UpdateCheck.Err -> {
+                        if (result.rateLimited) {
+                            prefs.edit().putLong("lastUpdateCheckMs",
+                                System.currentTimeMillis()).apply()
+                        }
+                        setUpdateStatus(result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showUpdatePrompt(release: ReleaseInfo) {
+        if (isFinishing || isDestroyed || updateDialogShowing || updateBusy) return
+        if (recording) { pendingUpdatePrompt = release; return }
+        val notes = UpdateLogic.notesSummary(release.notes)
+        val message = buildString {
+            append("You have GX6 Cam ${currentVersion()}. ")
+            append("Version ${release.version} is available.")
+            if (notes.isNotBlank()) append("\n\n").append(notes)
+            append(
+                "\n\nThe update downloads inside the app, then Android asks " +
+                    "you to tap Install once — sideloaded apps can't install " +
+                    "silently. Your photos, videos and settings stay as they are."
+            )
+        }
+        updateDialogShowing = true
+        AlertDialog.Builder(this)
+            .setTitle("Update available — GX6 Cam ${release.version}")
+            .setMessage(message)
+            .setPositiveButton("Download & install") { _, _ -> downloadAndInstall(release) }
+            .setNegativeButton("Later") { _, _ ->
+                prefs.edit().putString("dismissedUpdateVersion", release.version).apply()
+                setUpdateStatus(
+                    "GX6 Cam ${release.version} is available whenever you're " +
+                        "ready — tap “Check for updates” to get it."
+                )
+            }
+            .setOnDismissListener { updateDialogShowing = false }
+            .show()
+    }
+
+    private fun downloadAndInstall(release: ReleaseInfo) {
+        val asset = release.apk ?: return
+        if (updateBusy) return
+        setUpdateBusy(true)
+        downloadCancelled = false
+
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(-1, dp(8))
+        }
+        val pctLabel = label("Starting download…", 14f, Gx.Color.textSecondary,
+            gravity = Gravity.START).apply { setPadding(0, dp(10), 0, 0) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(4))
+            addView(bar)
+            addView(pctLabel)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Downloading GX6 Cam ${release.version}")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> downloadCancelled = true }
+            .create()
+        dialog.show()
+        setUpdateStatus("Downloading GX6 Cam ${release.version}…")
+
+        // Basename only, whatever the release asset is called.
+        val safeName = asset.name.substringAfterLast('/').substringAfterLast('\\')
+            .ifBlank { "gx6-cam-v${release.version}-release.apk" }
+        val dest = File(File(cacheDir, "updates"), safeName)
+        updateIo.execute {
+            val file = Updater.downloadApk(
+                asset, dest,
+                isCancelled = { downloadCancelled },
+                onProgress = { pct ->
+                    mainHandler.post {
+                        if (pct < 0) {
+                            bar.isIndeterminate = true
+                            pctLabel.text = "Downloading…"
+                        } else {
+                            bar.isIndeterminate = false
+                            bar.progress = pct
+                            pctLabel.text = "Downloading… $pct%"
+                        }
+                    }
+                }
+            )
+            mainHandler.post {
+                try { dialog.dismiss() } catch (e: Exception) { }
+                setUpdateBusy(false)
+                if (isFinishing || isDestroyed) return@post
+                when {
+                    downloadCancelled -> setUpdateStatus(
+                        "Download cancelled. You're still on GX6 Cam " +
+                            "${currentVersion()} — tap “Check for updates” any " +
+                            "time to try again."
+                    )
+                    file == null -> {
+                        setUpdateStatus(
+                            "The update download didn't finish. Check your " +
+                                "internet connection and tap “Check for updates” " +
+                                "to try again."
+                        )
+                        toast("Update download failed. Nothing was installed.")
+                    }
+                    canInstallPackages() -> {
+                        setUpdateStatus(
+                            "Downloaded GX6 Cam ${release.version}. Android's " +
+                                "installer is open — tap Install to finish updating."
+                        )
+                        launchInstaller(file)
+                    }
+                    else -> {
+                        // Downloaded already, so after the user allows
+                        // installs in Settings we resume straight to the
+                        // installer — no second download.
+                        pendingInstallFile = file
+                        setUpdateStatus(
+                            "Downloaded GX6 Cam ${release.version}. Android " +
+                                "needs your OK before GX6 Cam can install it."
+                        )
+                        showInstallPermissionDialog(release)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun canInstallPackages(): Boolean =
+        if (Build.VERSION.SDK_INT >= 26) packageManager.canRequestPackageInstalls()
+        else true
+
+    private fun showInstallPermissionDialog(release: ReleaseInfo) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("One Android OK needed")
+            .setMessage(
+                "GX6 Cam ${release.version} is downloaded and ready. Android " +
+                    "doesn't let apps installed outside Google Play update " +
+                    "themselves until you allow it once:\n\n" +
+                    "On the next screen, turn on “Allow from this source” for " +
+                    "GX6 Cam, then come back — the install will continue " +
+                    "where it left off. You can turn it off again any time in " +
+                    "Android Settings."
+            )
+            .setPositiveButton("Open Settings") { _, _ ->
+                awaitingInstallPermission = true
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } catch (e: Exception) {
+                    awaitingInstallPermission = false
+                    setUpdateStatus(
+                        "Couldn't open Android Settings from here. Open " +
+                            "Settings → Apps → GX6 Cam → Install unknown apps, " +
+                            "allow it, then tap “Check for updates” again."
+                    )
+                }
+            }
+            .setNegativeButton("Not now") { _, _ ->
+                setUpdateStatus(
+                    "GX6 Cam ${release.version} is downloaded but not " +
+                        "installed. Tap “Check for updates” when you're ready."
+                )
+            }
+            .show()
+    }
+
+    private fun launchInstaller(file: File) {
+        try {
+            val uri = ApkProvider.uriFor(file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                // Belt and braces for installers that read the grant
+                // from ClipData instead of the intent flag.
+                clipData = ClipData.newRawUri("GX6 Cam update", uri)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            setUpdateStatus(
+                "Couldn't open Android's installer. You can download the " +
+                    "update yourself from GitHub Releases instead."
+            )
+            toast("Couldn't open Android's installer.")
+        }
+    }
+
     companion object {
         private const val TAG = "GX6Cam"
+        // Keep in step with versionName in build-apk.sh and
+        // app/build.gradle.kts (only used if PackageManager fails).
+        private const val FALLBACK_VERSION = "1.4"
+        private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000 // 6 hours
     }
 }

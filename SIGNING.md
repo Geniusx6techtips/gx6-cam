@@ -22,7 +22,9 @@ That folder is gitignored (`.gitignore` covers `release-keystore/`,
 `*.keystore`, `*.jks`, `keystore.properties`) — **never commit the
 keystore or its password**, and never paste either into chat, issues
 or logs. When both files are present the build also emits
-`app/build/outputs/apk/release/gx6-cam-v1.0-release.apk`.
+`app/build/outputs/apk/release/gx6-cam-vX.Y-release.apk`.
+The full publish flow (tag `vX.Y.0`, asset name, checksums, updater
+verification) is in `RELEASING.md`.
 
 Note: switching from debug-signed to release-signed changes the
 signing certificate, so Android refuses in-place upgrade — uninstall
@@ -48,10 +50,9 @@ release builds upgrade normally.
   key — users must uninstall/reinstall, and Play listing continuity
   is lost. If it leaks, anyone can sign fake "updates" — guard it
   like a password.
-- Record the certificate SHA-256 fingerprint here once the release
-  key exists (`apksigner verify --print-certs <apk>`), so users can
-  verify downloads. **Not recorded yet — no release keystore exists
-  at v1.0 doc time; do not invent a fingerprint.**
+- The certificate SHA-256 fingerprint is recorded at the bottom of
+  this file (`apksigner verify --print-certs <apk>`), so users can
+  verify downloads. Every release must match it exactly.
 
 ## Play Protect warnings — honest version
 
@@ -68,7 +69,8 @@ Distribution paths that remove the warning properly:
    upload an AAB signed with the release/upload key, enrol in Play
    App Signing, internal testing → production. Complete the
    data-safety form honestly (GX6 Cam: no account, no tracking,
-   photos stay on device unless the user shares them).
+   photos stay on device unless the user shares them; internet is
+   used only for the GitHub update check/download).
 2. **F-Droid** — the app builds from source with free tools (Kotlin,
    zero proprietary dependencies), so it is F-Droid eligible; F-Droid
    builds and signs with its own key, so its signature differs from

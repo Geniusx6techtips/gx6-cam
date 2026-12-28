@@ -2,6 +2,31 @@
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
 
+## 1.4 — 2026-12-29
+
+In-app updates: GX6 Cam now checks GitHub Releases for a newer
+version in the background (at most once every 6 hours, after the
+viewfinder is up, never while recording) and only speaks up when one
+is found. The prompt shows the new version and a summary of the
+release notes with **Download & install** / **Later**; the APK
+downloads inside the app with progress, then Android asks you to tap
+Install once (sideloaded apps cannot install silently). Settings
+gains an **Updates** section (current version, manual **Check for
+updates**) and a **What's new** changelog. Only the established
+`gx6-cam-vX.Y-release.apk` asset is ever picked. Offline, GitHub
+rate-limiting or a release with no APK: background checks stay
+silent, a manual check says plainly what happened.
+
+Privacy change, stated plainly: this adds the INTERNET and
+REQUEST_INSTALL_PACKAGES permissions. Internet is used **only** to
+check GitHub for updates and download them — no tracking, no
+analytics, no accounts, and photos/videos never leave the phone
+unless you share them. Camera, microphone (video sound), vibrate and
+pre-Android-10 storage permissions are unchanged. Publish flow for
+future versions is documented in `RELEASING.md`; checksums in
+`SHA256SUMS.txt`. Updater logic unit-tested
+(`tests/UpdateLogicTest.kt`).
+
 ## 1.3 — 2026-12-27
 
 Samsung lens fix: physical lens IDs behind the logical multi-camera

@@ -8,7 +8,7 @@ upload. No in-app-camera preview recording, no recompression by GX6 Cam.
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
-## Features (v1.3)
+## Features (v1.4)
 
 - Native Kotlin + Camera2, zero dependencies (no CameraX/AndroidX), ~900 KB APK
 - Dark GX UI (red / green / black), TextureView preview at the highest
@@ -73,8 +73,80 @@ no watermarks, no feature locks.
 - Device auto-detect: model, Android version, screen, and the selected
   camera's real capabilities (max photo/video, zoom, focal length,
   aperture, flash, OIS, manual sensor, RAW) shown in Settings
+- **In-app updates (v1.4)**: background GitHub Releases check at most
+  once every 6 hours (never while recording), update prompt with the
+  changelog summary, in-app download, one Android Install tap.
+  Settings → **Updates** for a manual check, **What's new** for the
+  changelog. See [Download & updates](#download--updates).
 - Permissions: camera required; microphone only for video sound (video
-  records silent without it); storage permission only on Android 9 and older
+  records silent without it); storage permission only on Android 9 and
+  older; internet + install-packages only for the in-app updater
+  (below)
+
+## Download & updates
+
+Get the latest version from GitHub Releases:
+
+**https://github.com/Geniusx6techtips/gx6-cam/releases/latest**
+
+1. Download `gx6-cam-vX.Y-release.apk` (the newest version) on your
+   Android phone. Optionally check it against `SHA256SUMS.txt` from
+   the same release — the SHA-256 of the file you downloaded must
+   match.
+2. Tap the downloaded file. Android will ask you to allow installs
+   from your browser/files app once ("Install unknown apps") — allow
+   it, then tap **Install**. GX6 Cam is not on Google Play (yet), so
+   this one-time OK is normal for a sideloaded app. Play Protect may
+   also show an "unknown app" warning; release signing alone does not
+   remove it. Only install if the checksum matches.
+
+Android 8.0 or newer. Free and unlimited, no ads, no account.
+
+### Updates
+
+From v1.4, GX6 Cam updates itself from GitHub Releases:
+
+- In the background it checks for a newer version at most once every
+  6 hours, after the viewfinder is already up and never while you're
+  recording — it never blocks preview, capture or video, and stays
+  silent unless an update is found. Tapping **Later** on an update
+  prompt stops that version prompting again.
+- Any time, **Settings → Updates → Check for updates** checks
+  straight away and shows your current version and the result.
+  **Settings → What's new** shows the changelog.
+- When an update is found you see the new version and a short summary
+  of the release notes (the changelog for that version). **Download
+  & install** downloads the APK inside the app (with progress), then
+  Android asks you to tap **Install** once. That one tap is an Android
+  rule: sideloaded apps cannot install silently, and that's a good
+  thing.
+- The first time, Android may also ask you to allow GX6 Cam to
+  install apps ("Allow from this source"). Allow it once and the
+  install continues where it left off; you can turn it off again any
+  time in Android Settings. Updates keep your settings and media —
+  no need to uninstall.
+- No internet, GitHub rate-limiting, or a release with no APK
+  attached: background checks stay silent, and a manual check tells
+  you plainly what happened.
+
+Publishing a new version (tag, asset name, checksums, signing) is
+documented step by step in [RELEASING.md](RELEASING.md).
+
+## Privacy
+
+- **Your photos and videos never leave your phone** unless you share
+  them yourself. GX6 Cam has no accounts, no tracking and no
+  analytics.
+- Internet (added in v1.4) is used **only** to check GitHub Releases
+  for a newer GX6 Cam and to download that update. The check sends
+  nothing about you or your phone beyond what any web request sends
+  (the app name/version in the User-Agent, e.g. `GX6-Cam/1.4`).
+- The install permission exists only so Android can show its install
+  prompt for a downloaded GX6 Cam update; you can revoke it any time
+  in Android Settings.
+- Camera is required to shoot; the microphone is only for video
+  sound (video records silent without it); storage permission is
+  only requested on Android 9 and older.
 
 ## Colour science — the iPhone look, honestly
 
@@ -160,7 +232,7 @@ No Gradle/Android Studio needed — JDK 17 + Kotlin + Android SDK 34:
 
 In this workspace the script defaults to `../.toolchains/`; elsewhere set
 `JAVA_HOME`, `KOTLINC` and `ANDROID_SDK_ROOT`. Gradle files are included
-for Android Studio (`com.geniusx6.gx6cam`, version 1.3, code 4, minSdk 26,
+for Android Studio (`com.geniusx6.gx6cam`, version 1.4, code 5, minSdk 26,
 targetSdk 34).
 
 Release signing: see `SIGNING.md`.
@@ -171,6 +243,10 @@ Release signing: see `SIGNING.md`.
 app/src/main/java/com/geniusx6/gx6cam/
   MainActivity.kt          UI + Camera2 engine (preview/photo/video/modes)
   GxFileProvider.kt        read-only FileProvider for full-quality shares
+  update/UpdateLogic.kt    version compare + GitHub release parsing (tested)
+  update/Updater.kt        GitHub check + APK download (framework only)
+  update/ApkProvider.kt    serves the update APK to Android's installer
+  update/Changelog.kt      in-app What's new entries
   camera/DeviceInfo.kt     device + camera capability auto-detect
   camera/PhotoSizes.kt     megapixel/aspect selector logic
   camera/UsbWebcam.kt      USB UVC webcam detection + steps
@@ -184,6 +260,7 @@ ECOSYSTEM.md               GX6 ID, app suite, sync, launcher/ROM roadmap
 ```
 
 Regenerate icons: `python3 tools/generate_icon.py` (Pillow).
-Changes: [CHANGELOG.md](CHANGELOG.md). Licence: MIT, [LICENSE](LICENSE).
+Changes: [CHANGELOG.md](CHANGELOG.md). Releasing: [RELEASING.md](RELEASING.md).
+Licence: MIT, [LICENSE](LICENSE).
 
 Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
