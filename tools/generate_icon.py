@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the GX6 Cam launcher icon set.
+"""Generate the PREVIOUS GX6 Cam launcher icon set (pre-v1.4).
+
+NOTE (v1.4): the shipped launcher icon is the GX6 family icon —
+white aperture ring, violet blades, red "6" chip on gx-black —
+drawn with code as original GX6 artwork in the GX design system
+(brand-2026-12-29) and exported to app/src/main/res/mipmap-*/ plus
+demo/icon-512.png. This script is kept as provenance for the old
+red/green aperture icon; running it would overwrite the new icon
+with the old one, so do not run it for releases.
 
 Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence.
 

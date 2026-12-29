@@ -1,17 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GX6 Cam launcher foreground: green lens ring, red core, on near-black.
+<!-- GX6 Cam launcher foreground — GX6 family icon (v1.4): white aperture
+     ring, violet blades, red "6" chip, on gx-black. Vector match of the
+     mipmap PNG foreground the adaptive icon actually uses
+     (@mipmap/ic_launcher_foreground over @mipmap/ic_launcher_background).
+     Original GX6 artwork, drawn with code; no copied logos/shapes.
      Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#16181D"
-        android:pathData="M22,34 h64 a8,8 0 0 1 8,8 v32 a8,8 0 0 1 -8,8 h-64 a8,8 0 0 1 -8,-8 v-32 a8,8 0 0 1 8,-8 z" />
-    <path android:fillColor="#E31B23"
-        android:pathData="M40,34 l5,-8 h18 l5,8 z" />
-    <path android:fillColor="#2FA97C"
-        android:pathData="M54,40 a18,18 0 1,0 0.001,0 z M54,47 a11,11 0 1,1 -0.001,0 z" />
-    <path android:fillColor="#E31B23"
-        android:pathData="M54,50 a4.5,4.5 0 1,0 0.001,0 z" />
-    <path android:fillColor="#F5F7FA"
-        android:pathData="M82,42 a3,3 0 1,0 0.001,0 z" />
+    <!-- aperture ring -->
+    <path android:strokeColor="#F2F5F9" android:strokeWidth="4.6"
+        android:fillColor="#00000000"
+        android:pathData="M54,20 a34,34 0 1,0 0.001,0 z" />
+    <!-- violet blades -->
+    <path android:strokeColor="#A78BFA" android:strokeWidth="4"
+        android:pathData="M84.1,63.8 L44.7,66.8 M60.5,84.9 L38.3,52.3 M30.5,75.2 L47.6,39.6 M23.9,44.2 L63.3,41.2 M47.5,23.1 L69.7,55.7 M77.5,32.8 L60.4,68.4" />
+    <!-- lens centre + glint -->
+    <path android:fillColor="#070A12" android:strokeColor="#F2F5F9"
+        android:strokeWidth="3.8"
+        android:pathData="M54,40.1 a13.9,13.9 0 1,0 0.001,0 z" />
+    <path android:fillColor="#A78BFA"
+        android:pathData="M54,47.5 a6.5,6.5 0 1,0 0.001,0 z" />
+    <path android:fillColor="#F2F5F9"
+        android:pathData="M46.8,42.6 a3,3 0 1,0 0.001,0 z" />
+    <!-- red "6" chip -->
+    <path android:fillColor="#E8262D" android:strokeColor="#070A12"
+        android:strokeWidth="1.1"
+        android:pathData="M86.7,75.3 a11.4,11.4 0 1,0 0.001,0 z" />
+    <path android:strokeColor="#F2F5F9" android:strokeWidth="3.2"
+        android:fillColor="#00000000"
+        android:pathData="M86.7,85.9 a4.4,4.4 0 1,0 0.001,0 z M80.6,86.7 A6.1,6.4 0 0 1 91.6,83.3" />
 </vector>

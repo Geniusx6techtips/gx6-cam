@@ -17,6 +17,14 @@ updates**) and a **What's new** changelog. Only the established
 rate-limiting or a release with no APK: background checks stay
 silent, a manual check says plainly what happened.
 
+Also in 1.4: new GX6 family icon (white aperture ring, violet
+blades, red "6" chip on gx-black — same app, same settings, updates
+keep working), GX Natural colour wording throughout, a
+non-affiliation disclaimer in the README, release notes and
+Settings → About, and `THIRD-PARTY-LICENSES.md` with an in-app
+open-source licences entry (the bundled Kotlin standard library is
+Apache-2.0; the dependency wording now states this plainly).
+
 Privacy change, stated plainly: this adds the INTERNET and
 REQUEST_INSTALL_PACKAGES permissions. Internet is used **only** to
 check GitHub for updates and download them — no tracking, no
@@ -62,8 +70,8 @@ notification, choose Webcam; Windows inbox UVC driver, up to
 
 ## 1.1 — 2026-12-27
 
-Clean viewfinder redesign (original GX6 design, iPhone-inspired layout,
-no Apple assets): slim top icon bar (flash / HDR / grid / colour /
+Clean viewfinder redesign (original GX6 design, no third-party
+assets): slim top icon bar (flash / HDR / grid / colour /
 settings), lens pills, mode carousel
 SLO-MO · VIDEO · PHOTO · PORTRAIT · NIGHT, big shutter, gallery
 thumbnail, flip. The app now scans every real physical lens on the
@@ -80,14 +88,15 @@ colour, quality, device scan. Lens logic unit-tested
 
 First release.
 
-- Native Kotlin + Camera2 camera, zero dependencies: Photo, Video
+- Native Kotlin + Camera2 camera, no third-party app libraries:
+  Photo, Video
   (4K where supported), Portrait (Natural colour + 4:5 guide/crop, no
   fake blur), Night (manual slow exposure where the phone allows,
   honest fallback otherwise).
 - Maximum-size capture; original-file sharing via FileProvider so the
   only compression is the receiving app's.
 - Colour science (`ColourProfiles.kt`): Natural / Vivid / Native
-  iPhone-look profiles — 4×5 matrix (calmer saturation, skin-tone
+  GX Natural colour profiles — 4×5 matrix (calmer saturation, skin-tone
   protection, warm whites) + tone-curve LUT (lifted shadows,
   highlight roll-off), no added sharpening. Native saves the sensor
   JPEG byte-for-byte.

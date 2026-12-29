@@ -54,7 +54,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Our own FileProvider (zero dependencies, no AndroidX): serves the
+        <!-- Our own FileProvider (no third-party app libraries, no AndroidX): serves the
              full-quality original file to whichever app the user shares to.
              Read-only, and only for files under the app's own folders. -->
         <provider

@@ -8,8 +8,11 @@ Connect, the GX6 Video Editor and anything after them produce photos
 that look like they came from the same hand. See
 [../ECOSYSTEM.md](../ECOSYSTEM.md) for where this fits.
 
-Zero third-party dependencies. No account, no licence check, no
-network call, no analytics — everything runs on-device.
+No third-party app libraries (the Kotlin standard library is
+bundled in the app — see
+[../THIRD-PARTY-LICENSES.md](../THIRD-PARTY-LICENSES.md)). No
+account, no licence check, no network call, no analytics —
+everything runs on-device.
 
 ## What's in it
 
@@ -26,7 +29,7 @@ network call, no analytics — everything runs on-device.
 
 Profiles are `ColourProfiles.Profile` (`NATURAL`, `VIVID`, `NATIVE`),
 re-exported as the `GxProfile` typealias. Colour science and honest
-limits: [../README.md](../README.md#colour-science--the-iphone-look-honestly).
+limits: [../README.md](../README.md#colour-science--gx-natural-colour-honestly).
 
 ## Using it
 
@@ -101,7 +104,7 @@ The SDK and colour pipeline are covered by the pure-JVM suite in
 ## Honest limits
 
 Same as GX6 Cam: this is a colour transform on pixels the phone
-already produced, not Apple's ISP; skin protection is a global
+already produced, not a new image processor; skin protection is a global
 matrix approximation, not face-aware; and no SDK can make other apps
 use your camera. Full text in the main README.
 

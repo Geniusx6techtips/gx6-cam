@@ -1,4 +1,4 @@
-// GX6 Cam — native Kotlin Camera2, zero dependencies (no CameraX/AndroidX).
+// GX6 Cam — native Kotlin Camera2, no third-party app libraries (no CameraX/AndroidX).
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 plugins {
     id("com.android.application")

@@ -94,17 +94,18 @@ system doc):
 | App | What it does | Shared layers |
 |---|---|---|
 | **GX6 Remote** | Control your PC from your phone, E2E-encrypted, over your own network/Tailscale | GX6 ID, design system |
-| **GX6 Cam** | Full-quality camera with iPhone-look colour (Natural/Vivid/Native), original-file sharing | Camera layer, design system |
+| **GX6 Cam** | Full-quality camera with GX Natural colour (Natural/Vivid/Native), original-file sharing | Camera layer, design system |
 | **GX6 Connect** | Phone-to-phone calling/messaging by GX6 ID — tap a person, it rings; no phone number, no account, nobody pays per call | GX6 ID, sync, camera layer (video) |
-| **WatchTower** | Watch and maintain your home server: health, updates, services, alerts | GX6 ID, design system |
+| **GX6 Sentinel** | Watch and maintain your home server: health, updates, services, alerts | GX6 ID, design system |
 | **GX6 Turbo** | Fast local AI inference on your own GPU/CPU — your prompts never leave the machine | Design system |
 | **GX6 Assistant** | Offline assistant on your own hardware: chat, memory, allowlisted tools with approval gates | Turbo, GX6 ID (device trust) |
 | **GX6 Video Editor** | Local video editing: drop raw footage in, get a clean cut out, all on your GPU | Camera layer (colour), Turbo |
 
 Status honesty: Remote, Cam, Turbo, Assistant, Video Editor and
-WatchTower exist in working form; Connect is in design/development
-(native FaceTime interop is impossible — Apple offers no API — so
-Connect is GX6-to-GX6, and will say so). Nothing in this table is a
+GX6 Sentinel exist in working form; Connect is in design/development
+(native interop with other makers' video-calling services is
+impossible — no public API — so Connect is GX6-to-GX6, and will
+say so). Nothing in this table is a
 promise of a release date.
 
 ## 5. Shared camera layer
@@ -122,7 +123,8 @@ One camera pipeline for every GX6 app that touches photos or video
   only compression is whatever the receiving app does on upload.
 
 Apps consume it as a Gradle module or copy the two source files in —
-zero third-party dependencies either way.
+no third-party app libraries either way (the Kotlin standard
+library is bundled — see THIRD-PARTY-LICENSES.md).
 
 ## 6. Sync — E2E, self-host first
 
@@ -134,7 +136,7 @@ lists, Connect messages), and follows three rules:
    signed. Any relay in the middle sees ciphertext and as little
    metadata as the transport allows.
 2. **Self-host options are first-class:** your home server/NAS (the
-   WatchTower box is the natural home), your own VPS, or direct
+   GX6 Sentinel box is the natural home), your own VPS, or direct
    device-to-device on your LAN/Tailscale with no server at all. A
    GX6-run relay, if offered, is a dumb ciphertext pipe — convenient,
    never required, and unable to read or forge your data.

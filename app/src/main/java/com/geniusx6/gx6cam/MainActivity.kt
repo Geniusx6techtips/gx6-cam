@@ -1,7 +1,7 @@
 // GX6 Cam — full-quality native camera. Shoot at the sensor's best, then
 // share the original file to any app (TikTok / Instagram / Shorts / …) so
 // the only compression is the one that app does on upload.
-// Native Kotlin + Camera2, zero dependencies. No accounts, no ads, no limits.
+// Native Kotlin + Camera2, no third-party app libraries. No accounts, no ads, no limits.
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 //
 // Honest mode notes (also shown in-app):
@@ -1034,6 +1034,41 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 setPadding(0, dp(3), 0, 0); setLineSpacing(0f, 1.3f)
             })
         }
+
+        c.addView(sectionTitle("ABOUT"))
+        c.addView(label(
+            "GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, " +
+                "unofficial app. It is not affiliated with, endorsed " +
+                "by, or sponsored by Apple, Google, Samsung, or any " +
+                "other company named in the app or its docs. All " +
+                "product and company names are trademarks of their " +
+                "respective owners and are used only to describe " +
+                "compatibility. Apple and iPhone are trademarks of " +
+                "Apple Inc. Android is a trademark of Google LLC. " +
+                "Samsung and Galaxy are trademarks of Samsung " +
+                "Electronics. Windows is a trademark of Microsoft.\n" +
+                "The MIT licence covers the code, not the name: " +
+                "\u201cGX6 Cam\u201d and the GeniusX6 name identify this " +
+                "project and its official releases; forks must not " +
+                "present themselves as GX6 Cam or imply endorsement " +
+                "by GeniusX6 (Adhip Pandey).",
+            12f, Gx.Color.textMuted, gravity = Gravity.START
+        ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
+
+        c.addView(sectionTitle("OPEN-SOURCE LICENCES"))
+        c.addView(label(
+            "GX6 Cam itself is MIT-licensed (see LICENSE in the " +
+                "source repo). It bundles the Kotlin standard " +
+                "library, Copyright 2010-2024 JetBrains s.r.o and " +
+                "respective authors and developers, licensed under " +
+                "the Apache License, Version 2.0 " +
+                "(apache.org/licenses/LICENSE-2.0). Full third-party " +
+                "notices: THIRD-PARTY-LICENSES.md in the source repo. " +
+                "No other third-party code is bundled in the app; " +
+                "Pillow (HPND licence) is used only as icon " +
+                "generation tooling and is not in the APK.",
+            12f, Gx.Color.textMuted, gravity = Gravity.START
+        ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
 
         c.addView(label(
             "GX6 Cam ${currentVersion()} by GeniusX6 (Adhip Pandey) — free, unlimited",

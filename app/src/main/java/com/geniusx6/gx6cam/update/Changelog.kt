@@ -21,7 +21,9 @@ object Changelog {
                 "updates and this What's new list. Internet is used " +
                 "only for that GitHub update check — no tracking, no " +
                 "analytics, no accounts, and your photos never leave " +
-                "your phone."
+                "your phone. Also new: the GX6 family icon, GX " +
+                "Natural colour wording, and About + open-source " +
+                "licences in Settings."
         ),
         Entry(
             "1.3", "2026-12-27",

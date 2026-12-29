@@ -1,5 +1,7 @@
 # GX6 Cam
 
+![GX6 Cam icon](demo/icon-512.png)
+
 Full-quality native camera for Android. Shoot at your phone's best, then
 share the **original file** to any app — TikTok, Instagram, YouTube Shorts,
 WhatsApp, anything — so the only compression is the one that app does on
@@ -8,9 +10,17 @@ upload. No in-app-camera preview recording, no recompression by GX6 Cam.
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
+> GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, unofficial
+> app. It is not affiliated with, endorsed by, or sponsored by
+> Apple, Google, Samsung, or any other company named here. All
+> product and company names are trademarks of their respective
+> owners and are used only to describe compatibility.
+
 ## Features (v1.4)
 
-- Native Kotlin + Camera2, zero dependencies (no CameraX/AndroidX), ~900 KB APK
+- Native Kotlin + Camera2, no third-party app libraries (no
+  CameraX/AndroidX; the Kotlin standard library is bundled — see
+  [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)), ~900 KB APK
 - Dark GX UI (red / green / black), TextureView preview at the highest
   stream the camera offers (falls back to a 1080p preview only if the
   phone can't run max preview + max capture together — capture stays full size)
@@ -148,14 +158,12 @@ documented step by step in [RELEASING.md](RELEASING.md).
   sound (video records silent without it); storage permission is
   only requested on Android 9 and older.
 
-## Colour science — the iPhone look, honestly
+## Colour science — GX Natural colour, honestly
 
-![GX6 Cam icon sheet](demo/icon-sheet.png)
-
-The profiles aim at the iPhone *look* — natural skin, warm whites,
-soft highlights — instead of the punchy, over-saturated,
-over-sharpened default on many Android phones (Samsung's "pop"
-especially). Pipeline (`colour/ColourProfiles.kt`):
+The GX Natural profile aims for a natural colour character —
+natural skin, warm whites, soft highlights — instead of the punchy,
+over-saturated, over-sharpened default on many Android phones
+(Samsung's "pop" especially). Pipeline (`colour/ColourProfiles.kt`):
 
 1. **4×5 colour matrix** — saturation around Rec. 709 luma (Natural
    0.86, Vivid 1.12), a red-row mix toward green that protects skin
@@ -177,12 +185,14 @@ so the saved photo is the reference.
 
 ### Honest limits
 
-- **This is not Apple's ISP, and cannot be.** The iPhone look comes
-  from the whole chain — sensor, lens, exposure/white-balance
-  metering, multi-frame HDR, noise reduction, Apple's tone mapping.
-  GX6 Cam transforms pixels your phone already produced: it gets the
-  colour character much closer, but cannot recover clipped detail,
-  undo noise-reduction smearing, or match iPhone HDR in extreme
+- **This is a colour transform, not a new image processor.** GX
+  Natural aims for a natural colour character comparable to what
+  flagship phones produce, but any phone's final photo comes from
+  its whole chain — sensor, lens, exposure/white-balance metering,
+  multi-frame HDR, noise reduction and tone mapping. GX6 Cam
+  transforms pixels your phone already produced: it gets the colour
+  character much closer, but cannot recover clipped detail, undo
+  noise-reduction smearing, or match another phone's HDR in extreme
   backlight.
 - **Skin-tone protection is approximate.** A 4×5 matrix is global; it
   cannot select skin hues like a 3D LUT or HSL-selective edit. We
@@ -212,7 +222,7 @@ system (black surfaces, GX red, GX green), one shared camera layer,
 and a free, accountless identity ("GX6 ID") based on a key on your
 device instead of a username/password on someone's server. The suite:
 **GX6 Remote** (control your PC), **GX6 Cam** (this app), **GX6
-Connect** (phone-to-phone calling), **WatchTower** (home-server
+Connect** (phone-to-phone calling), **GX6 Sentinel** (home-server
 watch), **GX6 Turbo** (fast local AI), **GX6 Assistant** (offline
 assistant), **GX6 Video Editor**. Sync, where an app needs it, is
 end-to-end encrypted with self-hosting first-class — your data on
@@ -255,12 +265,36 @@ app/src/main/java/com/geniusx6/gx6cam/
   ui/CameraOverlayView.kt  grid, focus ring, Portrait crop guide
 sdk/                       GX6 Camera Layer SDK (see sdk/README.md)
 tests/                     pure-JVM colour/SDK tests (./tests/run-tests.sh)
-tools/generate_icon.py     launcher icon + demo/icon-sheet.png generator
+tools/generate_icon.py     previous launcher-icon generator (see note in file)
 ECOSYSTEM.md               GX6 ID, app suite, sync, launcher/ROM roadmap
 ```
 
-Regenerate icons: `python3 tools/generate_icon.py` (Pillow).
+Launcher icon: the GX6 family icon (white aperture ring, violet
+blades, red "6" chip on gx-black), drawn with code as original GX6
+artwork; the mipmaps under `app/src/main/res/mipmap-*/` and
+`demo/icon-512.png` are its exports.
 Changes: [CHANGELOG.md](CHANGELOG.md). Releasing: [RELEASING.md](RELEASING.md).
-Licence: MIT, [LICENSE](LICENSE).
+Licence: MIT, [LICENSE](LICENSE). Third-party notices:
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+
+## Legal
+
+GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, unofficial
+app. It is not affiliated with, endorsed by, or sponsored by Apple,
+Google, Samsung, TikTok, Instagram, WhatsApp, YouTube, or any other
+company named here. All product and company names are trademarks of
+their respective owners and are used only to describe compatibility
+— for example, that GX6 Cam runs on Samsung Galaxy phones, or that
+you can share an original file to a named app. Apple and iPhone are
+trademarks of Apple Inc., registered in the U.S. and other
+countries and regions. Android is a trademark of Google LLC.
+Samsung and Galaxy are trademarks of Samsung Electronics. Windows
+is a trademark of Microsoft.
+
+Name protection is separate from the code licence: the MIT licence
+grants rights to the *code*, not to the *name*. "GX6 Cam" and the
+GeniusX6 name identify this project and its official releases;
+forks and commercial redistributions must not present themselves as
+GX6 Cam or imply endorsement by GeniusX6 (Adhip Pandey).
 
 Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.

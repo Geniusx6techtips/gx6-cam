@@ -1,11 +1,12 @@
 // GX6 Cam — colour science
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence (see LICENSE)
 //
-// An iPhone-*look* approximation for photos taken on Android hardware:
-// natural skin tones, warm whites, a highlight roll-off tone curve,
-// lifted shadows, and saturation pulled back from the punchy "Samsung
-// pop" default. It is a post-capture colour transform, not Apple's ISP:
-// it cannot change the sensor, lens, auto-exposure, white-balance
+// GX Natural colour for photos taken on Android hardware: natural
+// skin tones, warm whites, a highlight roll-off tone curve, lifted
+// shadows, and saturation pulled back from the punchy "Samsung pop"
+// default. It is a post-capture colour transform, not a new image
+// processor: it cannot change the sensor, lens, auto-exposure,
+// white-balance
 // metering, HDR frame merging, or noise reduction that produced the
 // pixels. See README.md "Honest limits".
 package com.geniusx6.gx6cam.colour
@@ -39,7 +40,7 @@ import kotlin.math.roundToInt
 object ColourProfiles {
 
     enum class Profile {
-        /** iPhone-look: calmer saturation, warm whites, soft highlights. */
+        /** GX Natural: calmer saturation, warm whites, soft highlights. */
         NATURAL,
 
         /** Same family, stronger: more saturation and contrast, less lift. */
