@@ -1,4 +1,4 @@
-// GX6 Cam — in-app updater logic tests (pure JVM).
+// Lens GX6 — in-app updater logic tests (pure JVM).
 // Version compare, GitHub release JSON parsing, APK asset selection
 // (established gx6-cam-vX.Y-release.apk naming only) and release-notes
 // summarising for the update prompt.
@@ -54,7 +54,7 @@ fun main() {
 
     // ---- GitHub latest-release JSON parsing ----
     val json = """
-        {"tag_name":"v1.5.0","name":"GX6 Cam v1.5.0 — test",
+        {"tag_name":"v1.5.0","name":"Lens GX6 v1.5.0 — test",
          "body":"Created by GeniusX6 (Adhip Pandey).\n\n- Faster lens switch\n- **Bug fixes**",
          "assets":[
            {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/Geniusx6techtips/gx6-cam/releases/download/v1.5.0/SHA256SUMS.txt","size":120},
@@ -64,7 +64,7 @@ fun main() {
     val parsed = UpdateLogic.parseRelease(json)
     check(parsed != null, "release JSON parses")
     check(parsed!!.tag == "v1.5.0" && parsed.version == "1.5.0", "tag/version parsed")
-    check(parsed.title.contains("GX6 Cam v1.5.0"), "title parsed")
+    check(parsed.title.contains("Lens GX6 v1.5.0"), "title parsed")
     check(parsed.apk?.name == "gx6-cam-v1.5-release.apk", "apk asset chosen from JSON")
     check(parsed.apk?.sizeBytes == 1100000L, "asset size parsed")
     check(UpdateLogic.isNewer(parsed.version, "1.4"), "parsed release is an update for 1.4")
@@ -90,9 +90,9 @@ fun main() {
     check(long.lines().size <= 7 && long.endsWith("…"), "long notes capped: $long")
 
     // ---- in-app changelog ----
-    check(Changelog.entries.first().version == "1.4", "what's new top entry is 1.4")
+    check(Changelog.entries.first().version == "1.5", "what's new top entry is 1.5")
     check(Changelog.entries.map { it.version } ==
-        listOf("1.4", "1.3", "1.2", "1.1", "1.0"), "what's new covers 1.0-1.4")
+        listOf("1.5", "1.4", "1.3", "1.2", "1.1", "1.0"), "what's new covers 1.0-1.5")
     check(Changelog.entries.all { it.notes.isNotBlank() }, "every entry has notes")
 
     println("UpdateLogicTest: $checks checks passed")

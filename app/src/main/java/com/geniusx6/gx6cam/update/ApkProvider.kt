@@ -1,4 +1,4 @@
-// GX6 Cam — serves the downloaded update APK to Android's installer
+// Lens GX6 — serves the downloaded update APK to Android's installer
 // (v1.4). A tiny framework ContentProvider instead of AndroidX
 // FileProvider, keeping the app at no third-party app libraries. Not exported;
 // access is granted per-intent to the installer only, and only files

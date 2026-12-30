@@ -1,4 +1,4 @@
-// GX6 Cam — in-app "What's new" (v1.4).
+// Lens GX6 — in-app "What's new" (v1.5).
 //
 // Short, plain-language history shown in Settings. Keep the top entry
 // in step with CHANGELOG.md and the GitHub release notes each release
@@ -12,6 +12,29 @@ object Changelog {
     data class Entry(val version: String, val date: String, val notes: String)
 
     val entries: List<Entry> = listOf(
+        Entry(
+            "1.5", "2026-12-30",
+            "Same app, new name Lens GX6 (formerly GX6 Cam) — " +
+                "installs in place, settings and media kept. " +
+                "Professional polish: GX design system throughout — " +
+                "consistent bars, cards, buttons, type and spacing, " +
+                "bigger 48dp touch targets and clearer screen-reader " +
+                "labels. Settings is tidied into cards with an " +
+                "Appearance choice (System / Dark / Light for " +
+                "settings and dialogs; the viewfinder stays dark " +
+                "over your preview), a Help section, and About + " +
+                "licences in their own cards. Honest loading, empty " +
+                "and error states: an Opening camera indicator, a " +
+                "plain-English error card with Retry if the camera " +
+                "is busy, and a clear no-captures state. One-time " +
+                "tips over the viewfinder — Got it dismisses for " +
+                "good, Show next time brings a tip back next " +
+                "launch. Subtle animations that respect your " +
+                "reduce-motion setting. Camera, updater and privacy " +
+                "are unchanged: internet is still only for the " +
+                "GitHub update check, and your photos never leave " +
+                "your phone unless you share them."
+        ),
         Entry(
             "1.4", "2026-12-29",
             "In-app updates: GX6 Cam now checks GitHub for a newer " +

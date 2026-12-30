@@ -1,4 +1,4 @@
-// GX6 Cam — megapixel selector + USB webcam verdict tests (pure JVM).
+// Lens GX6 — megapixel selector + USB webcam verdict tests (pure JVM).
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence
 import com.geniusx6.gx6cam.camera.PhotoSizes
 import com.geniusx6.gx6cam.camera.UsbWebcam

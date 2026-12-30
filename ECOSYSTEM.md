@@ -27,7 +27,7 @@ too.
    it.
 4. **Honest status.** Every screen answers "is it working?" in plain
    English. No fake progress, no silent failures, no marketing claims
-   the hardware can't back (see GX6 Cam's "Honest limits").
+   the hardware can't back (see Lens GX6's "Honest limits").
 5. **One hand.** One design system, shared layers (camera, identity,
    sync), so every GX6 app feels like it came from the same maker —
    because it did.
@@ -82,7 +82,7 @@ system doc):
   (icon + label too) — colour-blindness is common.
 - **Type & targets:** Inter/Roboto, sentence case, minimum 48dp touch
   targets, plain-English labels ("Connect", not "Initiate session").
-- **Icons:** one family, distinct mark per app — GX6 Cam is a lens
+- **Icons:** one family, distinct mark per app — Lens GX6 is a lens
   with a red/green aperture; GX6 Remote is a monitor and cursor. Same
   colours, never the same silhouette, so apps are tellable apart at
   48px on a home screen.
@@ -94,7 +94,7 @@ system doc):
 | App | What it does | Shared layers |
 |---|---|---|
 | **GX6 Remote** | Control your PC from your phone, E2E-encrypted, over your own network/Tailscale | GX6 ID, design system |
-| **GX6 Cam** | Full-quality camera with GX Natural colour (Natural/Vivid/Native), original-file sharing | Camera layer, design system |
+| **Lens GX6** (formerly GX6 Cam) | Full-quality camera with GX Natural colour (Natural/Vivid/Native), original-file sharing | Camera layer, design system |
 | **GX6 Connect** | Phone-to-phone calling/messaging by GX6 ID — tap a person, it rings; no phone number, no account, nobody pays per call | GX6 ID, sync, camera layer (video) |
 | **GX6 Sentinel** | Watch and maintain your home server: health, updates, services, alerts | GX6 ID, design system |
 | **GX6 Turbo** | Fast local AI inference on your own GPU/CPU — your prompts never leave the machine | Design system |
@@ -113,7 +113,7 @@ promise of a release date.
 One camera pipeline for every GX6 app that touches photos or video
 (`sdk/` in this repo, `GxCameraLayer.kt`):
 
-- **Colour:** the GX6 Cam profiles (Natural/Vivid/Native) — same
+- **Colour:** the Lens GX6 profiles (Natural/Vivid/Native) — same
   matrix + tone curve everywhere, so a photo shot in Connect, Cam or
   the Video Editor has the same colour character.
 - **Capture policy:** highest stream the sensor offers, downscale
@@ -213,5 +213,5 @@ one.
 
 ---
 
-**Credit: GeniusX6 (Adhip Pandey).** GX6 Cam, the GX6 Camera Layer
+**Credit: GeniusX6 (Adhip Pandey).** Lens GX6, the Lens GX6era Layer
 SDK and this ecosystem design are his work. Free and unlimited.

@@ -1,4 +1,4 @@
-// GX6 Cam — device auto-detect: model, screen and what the selected camera
+// Lens GX6 — device auto-detect: model, screen and what the selected camera
 // can actually do, read from CameraCharacteristics (never assumed).
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 package com.geniusx6.gx6cam.camera

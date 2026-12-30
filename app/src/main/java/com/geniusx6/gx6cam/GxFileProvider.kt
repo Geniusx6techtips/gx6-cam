@@ -1,4 +1,4 @@
-// GX6 Cam — minimal read-only FileProvider (no AndroidX dependency).
+// Lens GX6 — minimal read-only FileProvider (no AndroidX dependency).
 // Serves the full-quality original file to the app the user shares to.
 // Only files under this app's own external-files / files / cache folders
 // can ever be served, and only read-only.
@@ -52,7 +52,7 @@ class GxFileProvider : ContentProvider() {
 
     @Throws(FileNotFoundException::class)
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (mode.contains("w")) throw FileNotFoundException("GX6 Cam shares are read-only")
+        if (mode.contains("w")) throw FileNotFoundException("Lens GX6 shares are read-only")
         val file = resolve(uri)
         if (!file.isFile) throw FileNotFoundException(file.name)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)

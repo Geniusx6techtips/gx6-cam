@@ -1,4 +1,4 @@
-// GX6 Cam — colour science
+// Lens GX6 — colour science
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence (see LICENSE)
 //
 // GX Natural colour for photos taken on Android hardware: natural
@@ -19,7 +19,7 @@ import android.graphics.Paint
 import kotlin.math.roundToInt
 
 /**
- * Colour profiles for GX6 Cam.
+ * Colour profiles for Lens GX6.
  *
  * Pipeline (both [applyToPixels] and [applyToBitmap]):
  *   1. a 4x5 colour matrix — saturation, warm-white gains, and a
@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  *
  * Deliberately absent: any sharpening / convolution kernel. Samsung's
  * default look is partly aggressive edge sharpening, which reads as
- * crunchy halos on hair, text and foliage. GX6 Cam adds none of its
+ * crunchy halos on hair, text and foliage. Lens GX6 adds none of its
  * own; whatever sharpening the phone's ISP already baked in stays, but
  * we never add a second pass. ("Gentle sharpening avoidance".)
  *

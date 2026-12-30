@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GX6 Cam — full-quality camera, share anywhere.
+<!-- Lens GX6 — full-quality camera, share anywhere.
      Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -16,11 +16,11 @@
         android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- In-app updater (v1.4): internet is used ONLY to check GitHub
-         Releases for a newer GX6 Cam and to download that update.
+         Releases for a newer Lens GX6 and to download that update.
          No tracking, no analytics, no accounts — photos and videos
          never leave the phone unless the user shares them. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets Android show its install prompt for a downloaded GX6 Cam
+    <!-- Lets Android show its install prompt for a downloaded Lens GX6
          update. The user still taps Install once — sideloaded apps
          cannot install silently — and can revoke this in Android
          Settings at any time. -->

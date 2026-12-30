@@ -1,15 +1,15 @@
-# GX6 Cam — third-party licences
+# Lens GX6 — third-party licences
 
-Created by GeniusX6 (Adhip Pandey). GX6 Cam itself is MIT-licensed —
+Created by GeniusX6 (Adhip Pandey). Lens GX6 itself is MIT-licensed —
 see [LICENSE](LICENSE). This file covers the third-party material
-that is bundled in the app or used to build it. GX6 Cam uses no
+that is bundled in the app or used to build it. Lens GX6 uses no
 third-party app libraries (no CameraX/AndroidX); the one bundled
 third-party component is the Kotlin standard library.
 
 ## Kotlin standard library (bundled in the APK)
 
 The release APK bundles the Kotlin standard library
-(`kotlin-stdlib.jar`, compiled in by the build), because GX6 Cam is
+(`kotlin-stdlib.jar`, compiled in by the build), because Lens GX6 is
 written in Kotlin.
 
 - Kotlin Compiler / Kotlin standard library
@@ -31,7 +31,7 @@ text and the licences of its own bundled components.
 
 ## Everything else
 
-All other code, artwork, icons and text in GX6 Cam are original
+All other code, artwork, icons and text in Lens GX6 are original
 GX6 work by GeniusX6 (Adhip Pandey), drawn/written with code (icon
 generators are kept in the repo as provenance), under the MIT
 licence in [LICENSE](LICENSE). No third-party fonts, sounds, stock

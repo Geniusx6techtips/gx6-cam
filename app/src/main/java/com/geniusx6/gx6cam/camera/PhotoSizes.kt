@@ -1,4 +1,4 @@
-// GX6 Cam — megapixel / aspect selector logic (pure, unit-tested).
+// Lens GX6 — megapixel / aspect selector logic (pure, unit-tested).
 // The phone is scanned for the JPEG sizes it actually supports
 // (including ultra-high-resolution sensor sizes where Android exposes
 // them, e.g. 200 MP on Galaxy Ultra-class phones). Options shown are

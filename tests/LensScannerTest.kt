@@ -1,4 +1,4 @@
-// GX6 Cam — lens scanner tests (pure JVM).
+// Lens GX6 — lens scanner tests (pure JVM).
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence
 package com.geniusx6.gx6cam.tests
 

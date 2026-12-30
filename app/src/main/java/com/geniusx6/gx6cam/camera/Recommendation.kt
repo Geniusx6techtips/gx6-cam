@@ -1,6 +1,6 @@
-// GX6 Cam — device-scan recommendation (pure, unit-tested).
+// Lens GX6 — device-scan recommendation (pure, unit-tested).
 // The phone is scanned (model, cameras/lenses, megapixel options) and
-// GX6 Cam recommends a balanced everyday setup: best main lens at 1x,
+// Lens GX6 recommends a balanced everyday setup: best main lens at 1x,
 // Natural colour, and a megapixel size that balances detail with speed
 // and file size (e.g. 24M balanced when the phone offers it, with the
 // 200M maximum still one tap away for max detail).
@@ -9,7 +9,7 @@ package com.geniusx6.gx6cam.camera
 
 import kotlin.math.abs
 
-/** What GX6 Cam recommends for this phone, from the real scan. */
+/** What Lens GX6 recommends for this phone, from the real scan. */
 data class DeviceRecommendation(
     val model: String,
     val lensCount: Int,

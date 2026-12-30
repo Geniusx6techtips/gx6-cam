@@ -1,9 +1,9 @@
-# GX6 Camera Layer SDK
+# Lens GX6era Layer SDK
 
 **Created by GeniusX6 (Adhip Pandey)** · Free and unlimited · MIT licence
 
 The shared camera layer for GX6 apps: one colour pipeline, one
-capture-size policy and one share-sheet builder, so GX6 Cam, GX6
+capture-size policy and one share-sheet builder, so Lens GX6, GX6
 Connect, the GX6 Video Editor and anything after them produce photos
 that look like they came from the same hand. See
 [../ECOSYSTEM.md](../ECOSYSTEM.md) for where this fits.
@@ -53,7 +53,7 @@ include(":sdk")
 and depend on it: `implementation(project(":sdk"))`.
 `sdk/build.gradle.kts` pulls the canonical `ColourProfiles.kt` from
 the app source tree (single source of truth — no drifting copies).
-If the GX6 Cam app itself adopts `:sdk`, exclude the colour folder
+If the Lens GX6 app itself adopts `:sdk`, exclude the colour folder
 from the app module's sourceSets so the class is not compiled twice:
 
 ```kotlin
@@ -89,7 +89,7 @@ startActivity(GxCameraLayer.buildShareChooser(uri))
 
 Sharing requires your app to declare a `FileProvider` and a
 `file_paths` XML for the folder the photo lives in, and the URI must
-be `content://` (a `file://` URI throws on modern Android). GX6 Cam's
+be `content://` (a `file://` URI throws on modern Android). Lens GX6's
 `GxFileProvider` is a worked example.
 
 ## Tests
@@ -103,7 +103,7 @@ The SDK and colour pipeline are covered by the pure-JVM suite in
 
 ## Honest limits
 
-Same as GX6 Cam: this is a colour transform on pixels the phone
+Same as Lens GX6: this is a colour transform on pixels the phone
 already produced, not a new image processor; skin protection is a global
 matrix approximation, not face-aware; and no SDK can make other apps
 use your camera. Full text in the main README.

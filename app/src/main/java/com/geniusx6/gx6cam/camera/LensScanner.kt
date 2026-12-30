@@ -1,4 +1,4 @@
-// GX6 Cam — lens scanning / selection logic (pure, unit-tested).
+// Lens GX6 — lens scanning / selection logic (pure, unit-tested).
 // The phone is scanned for every real physical lens; the best main lens
 // becomes the default 1x, ultra-wide/tele lenses become tappable pills
 // (.6 / 1x / 2 / 3 / 5 / 10) mapped to the actual hardware.

@@ -1,4 +1,4 @@
-// GX6 Cam — full-quality native camera. Shoot at the sensor's best, then
+// Lens GX6 — full-quality native camera. Shoot at the sensor's best, then
 // share the original file to any app (TikTok / Instagram / Shorts / …) so
 // the only compression is the one that app does on upload.
 // Native Kotlin + Camera2, no third-party app libraries. No accounts, no ads, no limits.
@@ -11,6 +11,12 @@
 //    sensor control; otherwise auto-exposure + high-quality noise reduction.
 //  • Colour profiles apply to preview + photos. Video records native
 //    colour (MediaRecorder has no colour-matrix stage without a GL pipe).
+//  • v1.5 professional polish: GX design system tokens, consistent
+//    bars/cards/buttons/type/spacing, loading/empty/error states,
+//    System/Dark/Light appearance for sheets (viewfinder stays
+//    dark-first), 48dp targets + screen-reader labels, one-time
+//    dismissible tips, subtle motion (reduce-motion respected).
+//    Camera, updater and privacy behaviour are unchanged.
 //  • v1.4 in-app updater: checks GitHub Releases in the background
 //    (throttled, never while recording) and can download + hand an
 //    update to Android's installer. Internet is used only for that
@@ -102,11 +108,21 @@ import com.geniusx6.gx6cam.update.UpdateLogic
 import com.geniusx6.gx6cam.update.Updater
 import com.geniusx6.gx6cam.ui.CameraOverlayView
 import com.geniusx6.gx6cam.ui.Gx
+import com.geniusx6.gx6cam.ui.Tips
+import com.geniusx6.gx6cam.ui.animateIn
+import com.geniusx6.gx6cam.ui.animateOutGone
+import com.geniusx6.gx6cam.ui.card
 import com.geniusx6.gx6cam.ui.chip
 import com.geniusx6.gx6cam.ui.dp
+import com.geniusx6.gx6cam.ui.dragHandle
 import com.geniusx6.gx6cam.ui.label
+import com.geniusx6.gx6cam.ui.pressFeedback
+import com.geniusx6.gx6cam.ui.primaryButton
 import com.geniusx6.gx6cam.ui.rounded
+import com.geniusx6.gx6cam.ui.secondaryButton
+import com.geniusx6.gx6cam.ui.sectionLabel
 import com.geniusx6.gx6cam.ui.setChipState
+import com.geniusx6.gx6cam.ui.stateCard
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -132,6 +148,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var flashMode = FlashMode.OFF
     private var hdrOn = true
     private var photoAspect = PhotoSizes.Aspect.FULL
+    /** Sheet/card appearance: system | dark | light (viewfinder dark-first). */
+    private var appearance = "system"
     private var photoSizeChoice: PhotoSizeOption? = null
 
     // ---- UI ----
@@ -146,6 +164,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var evSlider: SeekBar? = null
     private var evValue: TextView? = null
     private lateinit var galleryThumb: ImageView
+    private lateinit var galleryEmpty: TextView
+    private lateinit var shutterButton: FrameLayout
+    private lateinit var tipCard: FrameLayout
+    private lateinit var tipContent: LinearLayout
+    private lateinit var cameraStateCard: FrameLayout
+    private lateinit var cameraStateContent: LinearLayout
+    private lateinit var loadingPill: LinearLayout
+    /** Tips put off with "Show next time" — this launch only. */
+    private val deferredTips = mutableSetOf<String>()
+    private var tipShownThisLaunch = false
     private lateinit var shutterInner: View
     private lateinit var lensRow: LinearLayout
     private lateinit var modeScroll: HorizontalScrollView
@@ -253,6 +281,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadPrefs()
+        // GX design system palette before any view exists. The
+        // viewfinder HUD stays dark glass over the preview in both
+        // appearances; sheets/cards/dialogs follow this choice.
+        Gx.applyPalette(Gx.resolveLight(appearance, resources.configuration.uiMode))
+        savedInstanceState?.getStringArrayList("deferredTips")
+            ?.let { deferredTips += it }
+        tipShownThisLaunch =
+            savedInstanceState?.getBoolean("tipShownThisLaunch", false) ?: false
         buildUi()
         refreshGalleryStrip()
         if (!hasCameraPermission()) {
@@ -263,6 +299,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         // viewfinder is up. Throttled to once per 6 hours, silent
         // unless an update exists, never blocks preview/capture.
         mainHandler.postDelayed({ backgroundUpdateCheck() }, 4_000)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList("deferredTips", ArrayList(deferredTips))
+        outState.putBoolean("tipShownThisLaunch", tipShownThisLaunch)
     }
 
     override fun onResume() {
@@ -278,7 +320,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             } else {
                 setUpdateStatus(
                     "Update downloaded, but Android still needs your OK " +
-                        "to let GX6 Cam install it. Tap \u201cCheck for " +
+                        "to let Lens GX6 install it. Tap \u201cCheck for " +
                         "updates\u201d in Settings and try again when ready."
                 )
                 toast("Install not allowed yet, so the update was not installed.")
@@ -332,6 +374,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         photoAspect = try {
             PhotoSizes.Aspect.valueOf(prefs.getString("photoAspect", "FULL") ?: "FULL")
         } catch (_: Exception) { PhotoSizes.Aspect.FULL }
+        appearance = prefs.getString("appearance", "system") ?: "system"
     }
 
     private fun savePrefs() {
@@ -344,6 +387,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             .putString("flash", flashMode.name)
             .putBoolean("hdr", hdrOn)
             .putString("photoAspect", photoAspect.name)
+            .putString("appearance", appearance)
             .apply()
     }
 
@@ -353,7 +397,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     // everything else lives in the settings sheet. Nothing covers the
     // scene except translucent black bars.
     private fun buildUi() {
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) } // video letterbox black
 
         textureView = TextureView(this).apply { surfaceTextureListener = this@MainActivity }
         root.addView(textureView, FrameLayout.LayoutParams(-1, -1))
@@ -375,26 +419,31 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         // supported sizes only, selected highlighted, tap to switch).
         mpBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            background = rounded(0x8C3A3A3C.toInt(), Gx.Radius.pill, 0x33FFFFFF)
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = rounded(Gx.Color.glass, Gx.Radius.pill, Gx.Color.hudStroke)
+            setPadding(dp(Gx.Space.sm), dp(Gx.Space.xs), dp(Gx.Space.sm), dp(Gx.Space.xs))
             visibility = View.GONE
         }
         root.addView(mpBar, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(62)
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(72)
         })
 
-        statusPill = label("", 13f, Gx.Color.textPrimary, bold = true).apply {
-            background = rounded(0xB3000000.toInt(), Gx.Radius.pill, 0x33FFFFFF)
-            setPadding(dp(14), dp(7), dp(14), dp(7))
+        statusPill = label("", Gx.Type.bodySmall, Gx.Color.hudText, bold = true).apply {
+            background = rounded(Gx.Color.glass, Gx.Radius.pill, Gx.Color.hudStroke)
+            setPadding(dp(Gx.Space.lg), dp(Gx.Space.sm), dp(Gx.Space.lg), dp(Gx.Space.sm))
+            minHeight = dp(36)
+            gravity = Gravity.CENTER
+            // Screen readers hear mode/recording/status changes.
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             visibility = View.GONE
         }
         root.addView(statusPill, FrameLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(112)
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(128)
         })
 
-        zoomPill = label("1.0×", 13f, Gx.Color.textPrimary, bold = true).apply {
-            background = rounded(0xB3000000.toInt(), Gx.Radius.pill, 0x33FFFFFF)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+        zoomPill = label("1.0×", Gx.Type.bodySmall, Gx.Color.hudText, bold = true).apply {
+            background = rounded(Gx.Color.glass, Gx.Radius.pill, Gx.Color.hudStroke)
+            setPadding(dp(Gx.Space.md), dp(Gx.Space.sm), dp(Gx.Space.md), dp(Gx.Space.sm))
+            minHeight = dp(36); gravity = Gravity.CENTER
             visibility = View.GONE
         }
         root.addView(zoomPill, FrameLayout.LayoutParams(-2, -2).apply {
@@ -408,7 +457,52 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         recCard = buildRecommendationCard()
         root.addView(recCard, FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.BOTTOM
-            leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(196)
+            leftMargin = dp(Gx.Space.md); rightMargin = dp(Gx.Space.md); bottomMargin = dp(212)
+        })
+
+        // Loading state: spinner + plain words while the camera opens
+        // (GX §9 — never a spinner with no words).
+        loadingPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Gx.Color.glass, Gx.Radius.pill, Gx.Color.hudStroke)
+            setPadding(dp(Gx.Space.lg), dp(Gx.Space.sm), dp(Gx.Space.lg), dp(Gx.Space.sm))
+            visibility = View.GONE
+            addView(ProgressBar(this@MainActivity).apply {
+                indeterminateTintList = ColorStateList.valueOf(Gx.Color.brandGreen)
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+            })
+            addView(label("Opening camera…", Gx.Type.bodySmall, Gx.Color.hudText,
+                bold = true).apply { setPadding(dp(Gx.Space.sm), 0, 0, 0) })
+        }
+        root.addView(loadingPill, FrameLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER
+        })
+
+        // Error state card (camera busy / not found / session failed)
+        // with a Retry action — plain English, never a raw error code.
+        cameraStateCard = FrameLayout(this).apply { visibility = View.GONE }
+        cameraStateContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cameraStateCard.addView(cameraStateContent, FrameLayout.LayoutParams(-1, -2))
+        root.addView(cameraStateCard, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.BOTTOM
+            leftMargin = dp(Gx.Space.md); rightMargin = dp(Gx.Space.md)
+            bottomMargin = dp(212)
+        })
+
+        // One-time tip card (Got it / Show next time), above bottom bar.
+        tipCard = FrameLayout(this).apply { visibility = View.GONE }
+        tipContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
+            setPadding(dp(Gx.Space.xl), dp(Gx.Space.lg), dp(Gx.Space.xl), dp(Gx.Space.lg))
+            isClickable = true
+        }
+        tipCard.addView(tipContent, FrameLayout.LayoutParams(-1, -2))
+        root.addView(tipCard, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.BOTTOM
+            leftMargin = dp(Gx.Space.md); rightMargin = dp(Gx.Space.md)
+            bottomMargin = dp(212)
         })
 
         webcamSheet = buildWebcamSheet()
@@ -428,44 +522,48 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     /** Small circular top-bar icon; active = GX green, inactive = dim white. */
     private fun topIcon(glyph: String, desc: String, onClick: () -> Unit): TextView =
-        label(glyph, 15f, Gx.Color.textPrimary, bold = true).apply {
+        label(glyph, Gx.Type.body, Gx.Color.hudText, bold = true).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0x59000000)
+                setColor(0x590D1219)
+                setStroke(dp(1), Gx.Color.hudStroke)
             }
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            // 48dp touch target (GX §11), 24dp-class glyph inside.
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             gravity = Gravity.CENTER
             isClickable = true; isFocusable = true
             contentDescription = desc
             setOnClickListener { onClick() }
+            pressFeedback()
         }
 
-    private fun styleTopIcon(icon: TextView, active: Boolean, activeColor: Int = Gx.Color.brandGreenBright) {
-        icon.setTextColor(if (active) activeColor else 0xB3FFFFFF.toInt())
+    private fun styleTopIcon(icon: TextView, active: Boolean, activeColor: Int = Gx.Color.brandGreen) {
+        icon.setTextColor(if (active) activeColor else Gx.Color.hudTextDim)
+        icon.isSelected = active
     }
 
     private fun buildTopBar(): LinearLayout {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0x66000000)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(0x990D1219.toInt()) // surface-1 glass
+            setPadding(dp(Gx.Space.md), dp(Gx.Space.sm), dp(Gx.Space.md), dp(Gx.Space.sm))
         }
         flashIcon = topIcon("⚡", "Flash") { cycleFlash() }
-        hdrIcon = topIcon("HDR", "HDR") { toggleHdr() }.apply { textSize = 11f }
+        hdrIcon = topIcon("HDR", "HDR") { toggleHdr() }.apply { textSize = Gx.Type.caption }
         gridIcon = topIcon("▦", "Grid") {
             gridOn = !gridOn; overlay.showGrid = gridOn; savePrefs(); refreshTopIcons()
         }
         profileIcon = topIcon("◐", "Colour profile") { cycleProfile() }
-        top.addView(flashIcon); top.addView(spacer(dp(6)))
-        top.addView(hdrIcon); top.addView(spacer(dp(6)))
-        top.addView(gridIcon); top.addView(spacer(dp(6)))
+        top.addView(flashIcon); top.addView(spacer(dp(Gx.Space.sm)))
+        top.addView(hdrIcon); top.addView(spacer(dp(Gx.Space.sm)))
+        top.addView(gridIcon); top.addView(spacer(dp(Gx.Space.sm)))
         top.addView(profileIcon)
         top.addView(spacer(0, weight = 1f))
         // Tiny brand mark — the only branding in the viewfinder.
-        top.addView(label("GX", 13f, Gx.Color.brandRedBright, bold = true))
-        top.addView(label("6", 13f, Gx.Color.brandGreenBright, bold = true))
-        top.addView(spacer(dp(10)))
+        top.addView(label("GX", Gx.Type.bodySmall, Gx.Color.danger, bold = true))
+        top.addView(label("6", Gx.Type.bodySmall, Gx.Color.brandGreen, bold = true))
+        top.addView(spacer(dp(Gx.Space.md)))
         top.addView(topIcon("⚙", "Settings") { openSettings() })
         return top
     }
@@ -475,9 +573,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         flashIcon.text = when (flashMode) {
             FlashMode.OFF -> "⚡̸"; FlashMode.AUTO -> "⚡A"; FlashMode.ON -> "⚡"
         }
-        styleTopIcon(flashIcon, flashMode != FlashMode.OFF, Gx.Color.warning)
+        styleTopIcon(flashIcon, flashMode != FlashMode.OFF, 0xFFFACC15.toInt())
+        flashIcon.contentDescription = flashLabel()
         styleTopIcon(hdrIcon, hdrOn)
+        hdrIcon.contentDescription = if (hdrOn) "HDR on" else "HDR off"
         styleTopIcon(gridIcon, gridOn)
+        gridIcon.contentDescription = if (gridOn) "Grid on" else "Grid off"
         styleTopIcon(profileIcon, effectiveProfile() != ColourProfiles.Profile.NATIVE)
         profileIcon.contentDescription = "Colour profile: ${profileLabel()}"
     }
@@ -505,8 +606,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun buildBottomBar(): LinearLayout {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xD9000000.toInt())
-            setPadding(0, dp(6), 0, dp(16))
+            setBackgroundColor(0xE60D1219.toInt()) // surface-1 glass
+            setPadding(0, dp(Gx.Space.sm), 0, dp(Gx.Space.lg))
         }
 
         // Lens pill bar (.6  1x  2  3  5  10) — one clean dark pill,
@@ -514,12 +615,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         // by zoom ratio on the logical camera, never opened directly.
         lensRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            background = rounded(0xFF2A2A2C.toInt(), Gx.Radius.pill, 0x22FFFFFF)
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = rounded(0xFF1A2230.toInt(), Gx.Radius.pill, Gx.Color.hudStroke)
+            setPadding(dp(Gx.Space.xs), dp(Gx.Space.xs), dp(Gx.Space.xs), dp(Gx.Space.xs))
         }
         val lensWrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(0, dp(Gx.Space.xs), 0, dp(Gx.Space.xs))
             addView(lensRow)
         }
         bottom.addView(lensWrap)
@@ -530,12 +631,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             setPadding(dp(90), 0, dp(90), 0)
         }
         for (m in Mode.values()) {
-            val tv = label(modeTitle(m), 12f, 0x99FFFFFF.toInt(), bold = false).apply {
+            val tv = label(modeTitle(m), Gx.Type.bodySmall, Gx.Color.hudTextDim,
+                bold = false).apply {
                 letterSpacing = 0.08f
-                setPadding(dp(14), dp(10), dp(14), dp(10))
+                setPadding(dp(Gx.Space.lg), dp(Gx.Space.md), dp(Gx.Space.lg), dp(Gx.Space.md))
+                minHeight = dp(48)
+                gravity = Gravity.CENTER
                 isClickable = true; isFocusable = true
-                contentDescription = modeTitle(m)
+                contentDescription = modeTitle(m) + " mode"
                 setOnClickListener { selectMode(m) }
+                pressFeedback()
             }
             modeLabels[m] = tv
             modeRow.addView(tv)
@@ -549,14 +654,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         // Gallery thumbnail | big shutter | flip.
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(28), dp(8), dp(28), 0)
+            setPadding(dp(Gx.Space.xxl), dp(Gx.Space.sm), dp(Gx.Space.xxl), 0)
         }
         val left = FrameLayout(this)
         galleryThumb = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(0xFF1A1A1C.toInt(), 10, 0x66FFFFFF)
+            background = rounded(0xFF11161F.toInt(), Gx.Radius.md, 0x66FFFFFF)
             clipToOutline = true
-            contentDescription = "Last capture — tap to view, long-press to share"
+            contentDescription = "No captures yet"
             isClickable = true; isFocusable = true
             setOnClickListener {
                 val f = lastCapture
@@ -567,20 +672,30 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 val f = lastCapture
                 if (f != null && f.exists()) { shareFile(f); true } else false
             }
+            pressFeedback()
         }
-        left.addView(galleryThumb, FrameLayout.LayoutParams(dp(48), dp(48)).apply {
+        left.addView(galleryThumb, FrameLayout.LayoutParams(dp(52), dp(52)).apply {
+            gravity = Gravity.CENTER
+        })
+        // Empty state glyph until the first capture lands.
+        galleryEmpty = label("▦", Gx.Type.bodyLarge, Gx.Color.hudTextDim, bold = true).apply {
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        left.addView(galleryEmpty, FrameLayout.LayoutParams(dp(52), dp(52)).apply {
             gravity = Gravity.CENTER
         })
         controls.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val shutter = FrameLayout(this).apply {
+        shutterButton = FrameLayout(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(0x00000000); setStroke(dp(5), 0xFFFFFFFF.toInt())
             }
             isClickable = true; isFocusable = true
-            contentDescription = "Shutter"
+            contentDescription = "Take photo"
             setOnClickListener { onShutter() }
+            pressFeedback()
         }
         shutterInner = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -588,10 +703,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 setColor(0xFFFFFFFF.toInt())
             }
         }
-        shutter.addView(shutterInner, FrameLayout.LayoutParams(dp(64), dp(64)).apply {
+        shutterButton.addView(shutterInner, FrameLayout.LayoutParams(dp(64), dp(64)).apply {
             gravity = Gravity.CENTER
         })
-        controls.addView(shutter, LinearLayout.LayoutParams(dp(80), dp(80)))
+        controls.addView(shutterButton, LinearLayout.LayoutParams(dp(80), dp(80)))
 
         val right = FrameLayout(this)
         right.addView(topIcon("⟲", "Flip camera") { switchCamera() }.apply {
@@ -620,22 +735,27 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 val active = option.cameraId == selectedLensId ||
                     (selectedLensId == null && option.isMain)
                 val pill = label(
-                    if (option.isMain) "1×" else option.label, 13f,
-                    if (active) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt(),
+                    if (option.isMain) "1×" else option.label, Gx.Type.bodySmall,
+                    if (active) 0xFFFFFFFF.toInt() else 0xD9F2F5F9.toInt(),
                     bold = active
                 ).apply {
                     background = android.graphics.drawable.GradientDrawable().apply {
                         shape = android.graphics.drawable.GradientDrawable.OVAL
-                        setColor(if (active) 0xFF555557.toInt() else 0x00000000)
+                        setColor(if (active) 0xFF334155.toInt() else 0x00000000)
+                        if (active) setStroke(dp(1), Gx.Color.brandGreen)
                     }
                     gravity = Gravity.CENTER
                     isClickable = true; isFocusable = true
+                    isSelected = active
                     contentDescription = "Lens ${option.label}x" +
-                        if (option.isMain) " main" else ""
+                        (if (option.isMain) " main" else "") +
+                        if (active) ", selected" else ""
                     setOnClickListener { selectLens(option) }
+                    pressFeedback()
                 }
                 lensPills[option.cameraId] = pill
-                lensRow.addView(pill, LinearLayout.LayoutParams(dp(42), dp(42)))
+                // 48dp touch target (GX §11).
+                lensRow.addView(pill, LinearLayout.LayoutParams(dp(48), dp(48)))
             }
         }
     }
@@ -717,36 +837,54 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     // ------------------------------------------------------- settings sheet
     private fun buildSettingsSheet(): FrameLayout {
         val sheet = FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
+            setBackgroundColor(0xB8070A12.toInt()) // gx-black scrim 72%
             visibility = View.GONE
             isClickable = true
-            setOnClickListener { visibility = View.GONE }
+            setOnClickListener { hideSheet(this) }
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
-            setPadding(dp(20), dp(18), dp(20), dp(18))
+            setPadding(dp(Gx.Space.xl), dp(Gx.Space.md), dp(Gx.Space.xl), dp(Gx.Space.xl))
             isClickable = true
         }
+        panel.addView(dragHandle())
         val scroll = ScrollView(this)
         settingsContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(settingsContent)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         sheet.addView(panel, FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.BOTTOM
-            leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(10)
+            leftMargin = dp(Gx.Space.md); rightMargin = dp(Gx.Space.md)
+            bottomMargin = dp(Gx.Space.md)
         })
         return sheet
     }
 
     private fun openSettings() {
         refreshSettings()
-        settingsSheet.visibility = View.VISIBLE
+        showSheet(settingsSheet)
     }
 
-    private fun sectionTitle(text: String): TextView =
-        label(text, 13f, Gx.Color.brandGreenBright, bold = true, gravity = Gravity.START)
-            .apply { setPadding(0, dp(16), 0, dp(8)) }
+    /** Sheet/card entry: fade + 8dp rise (GX §10), reduce-motion safe. */
+    private fun showSheet(sheet: View) {
+        sheet.animate().cancel()
+        sheet.visibility = View.VISIBLE
+        sheet.animateIn()
+    }
+
+    private fun hideSheet(sheet: View) = sheet.animateOutGone()
+
+    private fun sectionTitle(text: String): TextView = sectionLabel(text)
+
+    /** Wrap rows in a GX card with a top gap — consistent grouping. */
+    private fun cardOf(build: LinearLayout.() -> Unit): LinearLayout =
+        card().apply {
+            build()
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = dp(Gx.Space.xs)
+            layoutParams = lp
+        }
 
     private fun optionRow(options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -763,39 +901,48 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(label("GX6 Cam settings", 18f, Gx.Color.textPrimary, bold = true,
-            gravity = Gravity.START))
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(label("Lens GX6 settings", Gx.Type.title, Gx.Color.textPrimary,
+            bold = true, gravity = Gravity.START).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        })
+        titleCol.addView(label("Version ${currentVersion()} · free, unlimited",
+            Gx.Type.caption, Gx.Color.textSecondary, gravity = Gravity.START)
+            .apply { setPadding(0, dp(Gx.Space.xs), 0, 0) })
+        titleRow.addView(titleCol)
         titleRow.addView(spacer(0, weight = 1f))
-        titleRow.addView(chip("Done") { settingsSheet.visibility = View.GONE })
+        titleRow.addView(secondaryButton("Done") { hideSheet(settingsSheet) })
         c.addView(titleRow)
 
         c.addView(sectionTitle("RECOMMENDED FOR THIS PHONE"))
         val rec = currentRecommendation()
-        c.addView(label(rec.headline, 15f, Gx.Color.textPrimary, bold = true,
+        c.addView(label(rec.headline, Gx.Type.body, Gx.Color.textPrimary, bold = true,
             gravity = Gravity.START))
-        c.addView(label(rec.summary, 14f, Gx.Color.brandGreenBright, bold = true,
+        c.addView(label(rec.summary, Gx.Type.body, Gx.Color.success, bold = true,
             gravity = Gravity.START).apply { setPadding(0, dp(4), 0, 0) })
-        c.addView(label(rec.detail, 12f, Gx.Color.textMuted,
+        c.addView(label(rec.detail, Gx.Type.bodySmall, Gx.Color.textSecondary,
             gravity = Gravity.START).apply {
             setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.25f)
         })
         val recChoice = prefs.getString("recChoice", null)
-        c.addView(chip(
+        c.addView(primaryButton(
             if (recChoice == "applied") "✓ Recommended applied — tap to re-apply"
-            else "Apply Recommended", active = true
+            else "Apply Recommended"
         ) { applyRecommendation() }.apply {
-            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(Gx.Space.md)
             layoutParams = lp
         })
 
         c.addView(sectionTitle("THIS PHONE — AUTO-DETECTED"))
-        c.addView(label(DeviceInfo.summary(this, caps), 13f, Gx.Color.textSecondary,
+        c.addView(label(DeviceInfo.summary(this, caps), Gx.Type.bodySmall, Gx.Color.textSecondary,
             gravity = Gravity.START).apply { setLineSpacing(0f, 1.25f) })
 
         c.addView(sectionTitle("LENSES ON THIS PHONE — TAP TO SWITCH"))
         if (lensOptions.isEmpty()) {
-            c.addView(label("Scanning lenses…", 13f, Gx.Color.textMuted,
-                gravity = Gravity.START))
+            c.addView(stateCard("◎", "Scanning lenses…",
+                "Lens GX6 is checking every real lens on this phone. " +
+                    "This takes a moment after opening the app.",
+                loading = true))
         } else {
             for (option in lensOptions) {
                 val active = option.cameraId == selectedLensId
@@ -812,7 +959,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     (if (option.viaZoom) " · via main camera zoom" else "") +
                     (if (active) "  ● in use" else "")
                 c.addView(chip(detail, active) {
-                    settingsSheet.visibility = View.GONE
+                    hideSheet(settingsSheet)
                     selectLens(option)
                 }.apply {
                     gravity = Gravity.START
@@ -821,11 +968,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 })
             }
             c.addView(label(
-                "GX6 Cam scans every real lens and starts on the best main " +
+                "Lens GX6 scans every real lens and starts on the best main " +
                     "lens. Pills (.6 1x 2 3 5 10) switch instantly — lenses " +
                     "the phone hides behind the main camera are reached by " +
                     "zoom ratio, never opened directly.",
-                12f, Gx.Color.textMuted, gravity = Gravity.START
+                Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
             ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
         }
 
@@ -849,13 +996,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, 0)
         }
-        evRow.addView(label("EV", 12f, Gx.Color.textMuted, bold = true))
+        evRow.addView(label("EV", Gx.Type.caption, Gx.Color.textSecondary, bold = true))
         val range = caps?.aeCompensationRange
         evSlider = SeekBar(this).apply {
             max = if (range != null) max(range.upper - range.lower, 1) else 12
             progress = if (range != null) evSteps - range.lower else 6
-            progressTintList = ColorStateList.valueOf(Gx.Color.brandGreenBright)
-            thumbTintList = ColorStateList.valueOf(Gx.Color.brandRedBright)
+            progressTintList = ColorStateList.valueOf(Gx.Color.success)
+            thumbTintList = ColorStateList.valueOf(Gx.Color.brandRedStrong)
+            minHeight = dp(48)
+            contentDescription = "Exposure compensation"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     if (!fromUser) return
@@ -869,18 +1018,28 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             })
         }
         evRow.addView(evSlider, LinearLayout.LayoutParams(0, -2, 1f))
-        evValue = label(evLabel(), 12f, Gx.Color.textSecondary, bold = true)
+        evValue = label(evLabel(), Gx.Type.bodySmall, Gx.Color.textSecondary, bold = true)
         evRow.addView(evValue)
         c.addView(evRow)
 
-        c.addView(chip("Share last capture — full quality", lastCapture != null) {
+        val hasCapture = lastCapture?.exists() == true
+        c.addView(secondaryButton(
+            if (hasCapture) "Share last capture — full quality"
+            else "Share last capture — no captures yet"
+        ) {
             val f = lastCapture
             if (f != null && f.exists()) shareFile(f)
-            else showStatus("Take a photo or video first")
+            else showStatus("No captures yet — take a photo or video first")
         }.apply {
-            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            alpha = if (hasCapture) 1f else 0.55f
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(Gx.Space.md)
             layoutParams = lp
         })
+        if (!hasCapture) c.addView(label(
+            "Your first photo or video will appear here, ready to " +
+                "share as the original full-quality file.",
+            Gx.Type.caption, Gx.Color.textSecondary, gravity = Gravity.START
+        ).apply { setPadding(0, dp(Gx.Space.sm), 0, 0); setLineSpacing(0f, 1.3f) })
 
         c.addView(sectionTitle("PHOTO SIZE — MEGAPIXELS THIS LENS SUPPORTS"))
         val aspects = caps?.let {
@@ -894,8 +1053,13 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         })
         val sizeOptions = currentPhotoOptions()
         if (sizeOptions.isEmpty()) {
-            c.addView(label("Scanning supported sizes…", 13f, Gx.Color.textMuted,
-                gravity = Gravity.START).apply { setPadding(0, dp(8), 0, 0) })
+            c.addView(stateCard("◎", "Scanning supported sizes…",
+                "Checking the real photo sizes this lens supports, " +
+                    "including ultra-high-resolution modes.",
+                loading = true).apply {
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.topMargin = dp(Gx.Space.sm); layoutParams = lp
+            })
         } else {
             sizeOptions.chunked(3).forEach { chunk ->
                 val row = LinearLayout(this).apply {
@@ -922,16 +1086,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     ". Only real sizes from this lens are listed; the " +
                     "largest is the default best quality. Smaller sizes " +
                     "shoot faster and share quicker.",
-                12f, Gx.Color.textMuted, gravity = Gravity.START
+                Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
             ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
         }
 
         c.addView(sectionTitle("USB WEBCAM — PHONE AS PC CAMERA"))
         val ws = webcamStatus()
-        c.addView(label(ws.headline, 13f, Gx.Color.textSecondary,
+        c.addView(label(ws.headline, Gx.Type.bodySmall, Gx.Color.textSecondary,
             gravity = Gravity.START).apply { setLineSpacing(0f, 1.3f) })
-        c.addView(chip("Webcam setup + exact steps", ws.supported) {
-            settingsSheet.visibility = View.GONE
+        c.addView(secondaryButton("Webcam setup + exact steps") {
+            hideSheet(settingsSheet)
             selectMode(Mode.WEBCAM)
         }.apply {
             val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8)
@@ -953,7 +1117,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             "Natural = true-to-life GX6 grade. Vivid = punchier colour. " +
                 "Native = untouched sensor JPEG. Portrait always uses Natural. " +
                 "Video records native colour.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
 
         c.addView(sectionTitle("PHOTO QUALITY  (JPEG compression)"))
@@ -973,8 +1137,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         c.addView(label(
             "4K Max ≈ 45 Mbps where the camera supports 3840×2160; " +
                 "smaller cameras use their largest size. Share sends the " +
-                "original file — no recompression by GX6 Cam.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+                "original file — no recompression by Lens GX6.",
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.25f) })
 
         c.addView(sectionTitle("HONEST MODES"))
@@ -985,14 +1149,58 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 "Night: longer exposure + capped ISO where the phone allows " +
                 "manual sensor control, else auto + HQ noise reduction.\n" +
                 "Tap to focus/expose · pinch to zoom · lens pills switch real lenses.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setLineSpacing(0f, 1.3f) })
 
+        c.addView(sectionTitle("APPEARANCE"))
+        c.addView(cardOf {
+            val options = listOf(
+                "system" to "System", "dark" to "Dark", "light" to "Light")
+            addView(optionRow(options.map { it.second to (appearance == it.first) }) { i ->
+                if (appearance != options[i].first) {
+                    appearance = options[i].first
+                    savePrefs()
+                    showStatus("Appearance: ${options[i].second}")
+                    recreate()
+                }
+            })
+            addView(label(
+                "Applies to Settings, cards and dialogs. The " +
+                    "viewfinder stays dark over the live preview in " +
+                    "both appearances, so controls stay readable " +
+                    "while you shoot.",
+                Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
+            ).apply { setPadding(0, dp(Gx.Space.sm), 0, 0); setLineSpacing(0f, 1.3f) })
+        })
+
+        c.addView(sectionTitle("HELP"))
+        c.addView(cardOf {
+            addView(label(
+                "Quick tips appear once over the viewfinder. " +
+                    "\u201cGot it\u201d dismisses a tip for good; " +
+                    "\u201cShow next time\u201d brings it back next launch.",
+                Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
+            ).apply { setLineSpacing(0f, 1.3f) })
+            addView(secondaryButton("Show tips again") {
+                Tips.all.forEach {
+                    prefs.edit().remove(Tips.seenKey(it.id)).apply()
+                }
+                deferredTips.clear()
+                tipShownThisLaunch = false
+                hideSheet(settingsSheet)
+                mainHandler.postDelayed({ maybeShowTip() }, 600)
+                showStatus("Tips reset — the first one is on its way")
+            }.apply {
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.topMargin = dp(Gx.Space.md); layoutParams = lp
+            })
+        })
+
         c.addView(sectionTitle("UPDATES"))
-        c.addView(label("GX6 Cam ${currentVersion()}", 15f, Gx.Color.textPrimary,
+        c.addView(label("Lens GX6 ${currentVersion()}", Gx.Type.body, Gx.Color.textPrimary,
             bold = true, gravity = Gravity.START))
         c.addView(label(
-            "GX6 Cam checks GitHub for a newer version in the " +
+            "Lens GX6 checks GitHub for a newer version in the " +
                 "background (at most once every 6 hours, never while " +
                 "you're recording) and only speaks up when one is " +
                 "found. Updates download inside the app; Android then " +
@@ -1002,22 +1210,23 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 "and download. No tracking, no analytics, no " +
                 "accounts — your photos and videos never leave this " +
                 "phone unless you share them.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
-        val status = label(updateStatusText, 13f, Gx.Color.textSecondary,
+        val status = label(updateStatusText, Gx.Type.bodySmall, Gx.Color.textSecondary,
             gravity = Gravity.START).apply {
-            setPadding(0, dp(10), 0, 0)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(0, dp(Gx.Space.md), 0, 0)
             visibility = if (updateStatusText.isBlank()) View.GONE else View.VISIBLE
         }
         updateStatusView = status
         c.addView(status)
-        val checkChip = chip("Check for updates", active = true) {
+        val checkChip = primaryButton("Check for updates") {
             manualUpdateCheck()
         }.apply {
             gravity = Gravity.CENTER
             isEnabled = !updateBusy
             alpha = if (updateBusy) 0.5f else 1f
-            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(Gx.Space.md)
             layoutParams = lp
         }
         updateCheckChip = checkChip
@@ -1025,19 +1234,31 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
         c.addView(sectionTitle("WHAT'S NEW"))
         for (entry in Changelog.entries) {
-            c.addView(label(
-                "GX6 Cam ${entry.version} — ${entry.date}",
-                13f, Gx.Color.textPrimary, bold = true, gravity = Gravity.START
-            ).apply { setPadding(0, dp(8), 0, 0) })
-            c.addView(label(entry.notes, 12f, Gx.Color.textMuted,
-                gravity = Gravity.START).apply {
-                setPadding(0, dp(3), 0, 0); setLineSpacing(0f, 1.3f)
+            c.addView(cardOf {
+                addView(label(
+                    "Lens GX6 ${entry.version} — ${entry.date}",
+                    Gx.Type.body, Gx.Color.textPrimary, bold = true,
+                    gravity = Gravity.START))
+                addView(label(entry.notes, Gx.Type.bodySmall,
+                    Gx.Color.textSecondary, gravity = Gravity.START).apply {
+                    setPadding(0, dp(Gx.Space.sm), 0, 0); setLineSpacing(0f, 1.3f)
+                })
+            }.apply {
+                (layoutParams as LinearLayout.LayoutParams).topMargin = dp(Gx.Space.sm)
             })
         }
 
         c.addView(sectionTitle("ABOUT"))
-        c.addView(label(
-            "GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, " +
+        c.addView(cardOf {
+            addView(label("Lens GX6 ${currentVersion()}",
+                Gx.Type.bodyLarge, Gx.Color.textPrimary, bold = true,
+                gravity = Gravity.START))
+            addView(label("Full quality. Share anywhere. · by GeniusX6 (Adhip Pandey)",
+                Gx.Type.bodySmall, Gx.Color.success, bold = true,
+                gravity = Gravity.START).apply {
+                setPadding(0, dp(Gx.Space.xs), 0, dp(Gx.Space.sm)) })
+            addView(label(
+            "Lens GX6 by GeniusX6 (Adhip Pandey) is an independent, " +
                 "unofficial app. It is not affiliated with, endorsed " +
                 "by, or sponsored by Apple, Google, Samsung, or any " +
                 "other company named in the app or its docs. All " +
@@ -1048,16 +1269,20 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 "Samsung and Galaxy are trademarks of Samsung " +
                 "Electronics. Windows is a trademark of Microsoft.\n" +
                 "The MIT licence covers the code, not the name: " +
-                "\u201cGX6 Cam\u201d and the GeniusX6 name identify this " +
+                "\u201cLens GX6\u201d (formerly \u201cGX6 Cam\u201d) and the " +
+                "GeniusX6 name identify this " +
                 "project and its official releases; forks must not " +
-                "present themselves as GX6 Cam or imply endorsement " +
+                "present themselves as Lens GX6 or GX6 Cam, or imply " +
+                "endorsement " +
                 "by GeniusX6 (Adhip Pandey).",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
-        ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
+            ).apply { setLineSpacing(0f, 1.3f) })
+        })
 
         c.addView(sectionTitle("OPEN-SOURCE LICENCES"))
-        c.addView(label(
-            "GX6 Cam itself is MIT-licensed (see LICENSE in the " +
+        c.addView(cardOf {
+            addView(label(
+            "Lens GX6 itself is MIT-licensed (see LICENSE in the " +
                 "source repo). It bundles the Kotlin standard " +
                 "library, Copyright 2010-2024 JetBrains s.r.o and " +
                 "respective authors and developers, licensed under " +
@@ -1067,13 +1292,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 "No other third-party code is bundled in the app; " +
                 "Pillow (HPND licence) is used only as icon " +
                 "generation tooling and is not in the APK.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
-        ).apply { setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f) })
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
+            ).apply { setLineSpacing(0f, 1.3f) })
+        })
 
         c.addView(label(
-            "GX6 Cam ${currentVersion()} by GeniusX6 (Adhip Pandey) — free, unlimited",
-            12f, Gx.Color.textSecondary, bold = true
-        ).apply { setPadding(0, dp(20), 0, 0) })
+            "Lens GX6 ${currentVersion()} by GeniusX6 (Adhip Pandey) — free, unlimited",
+            Gx.Type.caption, Gx.Color.textSecondary, bold = true
+        ).apply { setPadding(0, dp(Gx.Space.xxl), 0, dp(Gx.Space.sm)) })
     }
 
 
@@ -1103,16 +1329,19 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 val active = photoSizeChoice?.let {
                     it.width == option.width && it.height == option.height
                 } == true
-                val tv = label(option.topLabel, 15f,
-                    if (active) 0xFFFFC400.toInt() else 0xE6FFFFFF.toInt(),
+                val tv = label(option.topLabel, Gx.Type.body,
+                    if (active) Gx.Color.brandGreen else 0xE6F2F5F9.toInt(),
                     bold = active
                 ).apply {
                     gravity = Gravity.CENTER
-                    setPadding(dp(14), dp(7), dp(14), dp(7))
+                    setPadding(dp(Gx.Space.lg), dp(Gx.Space.md), dp(Gx.Space.lg), dp(Gx.Space.md))
+                    minWidth = dp(48); minHeight = dp(48)
                     isClickable = true; isFocusable = true
+                    isSelected = active
                     contentDescription = "Photo size ${option.mpLabel}" +
                         if (active) ", selected" else ""
                     setOnClickListener { pickPhotoSize(option) }
+                    pressFeedback()
                 }
                 mpBar.addView(tv)
             }
@@ -1129,7 +1358,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         recContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setPadding(dp(Gx.Space.xl), dp(Gx.Space.lg), dp(Gx.Space.xl), dp(Gx.Space.lg))
             isClickable = true
         }
         card.addView(recContent, FrameLayout.LayoutParams(-1, -2))
@@ -1147,30 +1376,31 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             val rec = currentRecommendation()
             val c = recContent
             c.removeAllViews()
-            c.addView(label("✦ ${rec.headline}", 16f, Gx.Color.textPrimary,
+            c.addView(label("✦ ${rec.headline}", Gx.Type.bodyLarge, Gx.Color.textPrimary,
                 bold = true, gravity = Gravity.START))
-            c.addView(label(rec.summary, 15f, Gx.Color.brandGreenBright,
+            c.addView(label(rec.summary, 15f, Gx.Color.success,
                 bold = true, gravity = Gravity.START).apply {
                 setPadding(0, dp(6), 0, 0)
             })
-            c.addView(label(rec.detail, 13f, Gx.Color.textSecondary,
+            c.addView(label(rec.detail, Gx.Type.bodySmall, Gx.Color.textSecondary,
                 gravity = Gravity.START).apply {
                 setPadding(0, dp(6), 0, 0); setLineSpacing(0f, 1.3f)
             })
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(Gx.Space.lg), 0, 0)
             }
-            row.addView(chip("Apply Recommended", active = true) {
+            row.addView(primaryButton("Apply Recommended") {
                 applyRecommendation()
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(spacer(dp(8)))
-            row.addView(chip("Keep mine") {
+            row.addView(spacer(dp(Gx.Space.sm)))
+            row.addView(secondaryButton("Keep mine") {
                 prefs.edit().putBoolean("recShown", true)
                     .putString("recChoice", "dismissed").apply()
-                recCard.visibility = View.GONE
+                hideSheet(recCard)
+                mainHandler.postDelayed({ maybeShowTip() }, 800)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             c.addView(row)
-            recCard.visibility = View.VISIBLE
+            showSheet(recCard)
         }
     }
 
@@ -1179,7 +1409,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val rec = currentRecommendation()
         prefs.edit().putBoolean("recShown", true)
             .putString("recChoice", "applied").apply()
-        if (::recCard.isInitialized) recCard.visibility = View.GONE
+        if (::recCard.isInitialized) hideSheet(recCard)
+        mainHandler.postDelayed({ maybeShowTip() }, 1200)
         profile = ColourProfiles.Profile.NATURAL
         savePrefs(); applyPreviewProfile(); refreshTopIcons()
         val main = lensOptions.firstOrNull { it.isMain }
@@ -1197,6 +1428,96 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         showStatus("Recommended applied · ${rec.summary}", 3600)
         if (::settingsSheet.isInitialized &&
             settingsSheet.visibility == View.VISIBLE) refreshSettings()
+    }
+
+    // ------------------------------------------------- tips (v1.5)
+    /**
+     * One-time tip card: at most one per launch, only over a live
+     * viewfinder. "Got it" = never again; "Show next time" = back
+     * next launch. Never while recording or over another surface.
+     */
+    private fun maybeShowTip() {
+        if (!::tipCard.isInitialized || tipShownThisLaunch) return
+        val tip = Tips.nextTip(
+            Tips.seenIds { key -> prefs.getBoolean(key, false) },
+            deferredTips
+        ) ?: return
+        if (recording || cameraDevice == null ||
+            permissionOverlay.visibility == View.VISIBLE ||
+            settingsSheet.visibility == View.VISIBLE ||
+            webcamSheet.visibility == View.VISIBLE ||
+            recCard.visibility == View.VISIBLE ||
+            !prefs.getBoolean("recShown", false)
+        ) {
+            // Blocked for now (sheet open, recording…): check again
+            // shortly rather than losing this launch's tip.
+            mainHandler.postDelayed({ maybeShowTip() }, 6_000)
+            return
+        }
+        runOnUiThread {
+            if (tipShownThisLaunch || recording) return@runOnUiThread
+            tipShownThisLaunch = true
+            val c = tipContent
+            c.removeAllViews()
+            c.addView(label("TIP", Gx.Type.caption, Gx.Color.success, bold = true,
+                gravity = Gravity.START).apply { letterSpacing = 0.08f })
+            c.addView(label(tip.title, Gx.Type.bodyLarge, Gx.Color.textPrimary,
+                bold = true, gravity = Gravity.START)
+                .apply { setPadding(0, dp(Gx.Space.sm), 0, 0) })
+            c.addView(label(tip.body, Gx.Type.bodySmall, Gx.Color.textSecondary,
+                gravity = Gravity.START).apply {
+                setPadding(0, dp(Gx.Space.sm), 0, 0); setLineSpacing(0f, 1.3f)
+            })
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(Gx.Space.lg), 0, 0)
+            }
+            row.addView(primaryButton("Got it") {
+                prefs.edit().putBoolean(Tips.seenKey(tip.id), true).apply()
+                hideSheet(tipCard)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(spacer(dp(Gx.Space.sm)))
+            row.addView(secondaryButton("Show next time") {
+                deferredTips += tip.id
+                hideSheet(tipCard)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            c.addView(row)
+            showSheet(tipCard)
+        }
+    }
+
+    // ------------------------------------------- camera states (v1.5)
+    private fun setCameraLoading(loading: Boolean) {
+        if (!::loadingPill.isInitialized) return
+        runOnUiThread {
+            if (loading) {
+                loadingPill.animate().cancel()
+                loadingPill.visibility = View.VISIBLE
+                loadingPill.animateIn()
+            } else loadingPill.animateOutGone()
+        }
+    }
+
+    /** Error state card with Retry — what broke + what to do (GX §9). */
+    private fun showCameraError(title: String, body: String) {
+        if (!::cameraStateCard.isInitialized) return
+        runOnUiThread {
+            setCameraLoading(false)
+            val c = cameraStateContent
+            c.removeAllViews()
+            c.addView(stateCard("▲", title, body,
+                actionLabel = "Retry", error = true) {
+                hideSheet(cameraStateCard)
+                closeCamera()
+                openCamera()
+            })
+            c.addView(secondaryButton("Dismiss") { hideSheet(cameraStateCard) }
+                .apply {
+                    val lp = LinearLayout.LayoutParams(-1, -2)
+                    lp.topMargin = dp(Gx.Space.sm); layoutParams = lp
+                })
+            showSheet(cameraStateCard)
+        }
     }
 
     private fun pickPhotoSize(option: PhotoSizeOption) {
@@ -1272,24 +1593,26 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun buildWebcamSheet(): FrameLayout {
         val sheet = FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
+            setBackgroundColor(0xB8070A12.toInt()) // gx-black scrim 72%
             visibility = View.GONE
             isClickable = true
-            setOnClickListener { visibility = View.GONE }
+            setOnClickListener { hideSheet(this) }
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(Gx.Color.glassPanel, Gx.Radius.xl, Gx.Color.border)
-            setPadding(dp(20), dp(18), dp(20), dp(18))
+            setPadding(dp(Gx.Space.xl), dp(Gx.Space.md), dp(Gx.Space.xl), dp(Gx.Space.xl))
             isClickable = true
         }
+        panel.addView(dragHandle())
         val scroll = ScrollView(this)
         webcamContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(webcamContent)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         sheet.addView(panel, FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.BOTTOM
-            leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(10)
+            leftMargin = dp(Gx.Space.md); rightMargin = dp(Gx.Space.md)
+            bottomMargin = dp(Gx.Space.md)
         })
         return sheet
     }
@@ -1302,26 +1625,33 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(label("USB WEBCAM", 18f, Gx.Color.textPrimary, bold = true,
-            gravity = Gravity.START))
+        titleRow.addView(label("USB webcam", Gx.Type.title, Gx.Color.textPrimary,
+            bold = true, gravity = Gravity.START).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        })
         titleRow.addView(spacer(0, weight = 1f))
-        titleRow.addView(chip("Done") { webcamSheet.visibility = View.GONE })
+        titleRow.addView(secondaryButton("Done") { hideSheet(webcamSheet) })
         c.addView(titleRow)
-        c.addView(label(status.headline, 15f,
-            if (status.supported || status.uvcActive) Gx.Color.brandGreenBright
+        c.addView(label(
+            (if (status.supported || status.uvcActive) "● " else "▲ ") + status.headline,
+            Gx.Type.body, if (status.supported || status.uvcActive) Gx.Color.success
             else Gx.Color.warning, bold = true, gravity = Gravity.START)
-            .apply { setPadding(0, dp(12), 0, dp(6)); setLineSpacing(0f, 1.25f) })
-        c.addView(label(status.detail, 13f, Gx.Color.textSecondary,
+            .apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                setPadding(0, dp(Gx.Space.md), 0, dp(Gx.Space.sm))
+                setLineSpacing(0f, 1.25f)
+            })
+        c.addView(label(status.detail, Gx.Type.bodySmall, Gx.Color.textSecondary,
             gravity = Gravity.START).apply { setLineSpacing(0f, 1.3f) })
         c.addView(label(
             "USB: ${if (usbConnected) "connected" else "not connected"} · " +
                 "Android ${Build.VERSION.RELEASE} · " +
                 "system webcam service: ${if (status.servicePresent) "found" else "not found"}",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setPadding(0, dp(10), 0, 0) })
         c.addView(sectionTitle("EXACT STEPS"))
         UsbWebcam.steps.forEachIndexed { i, step ->
-            c.addView(label("${i + 1}. $step", 13f, Gx.Color.textSecondary,
+            c.addView(label("${i + 1}. $step", Gx.Type.bodySmall, Gx.Color.textSecondary,
                 gravity = Gravity.START).apply {
                 setPadding(0, dp(4), 0, 0); setLineSpacing(0f, 1.3f)
             })
@@ -1329,19 +1659,19 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         c.addView(label(
             "Honest limit: switching the phone to a UVC camera is a system " +
                 "function (Android DeviceAsWebcam). No normal app can do it " +
-                "for you or add it where the maker disabled it — GX6 Cam " +
+                "for you or add it where the maker disabled it — Lens GX6 " +
                 "detects support, releases the camera when webcam mode " +
                 "starts, and guides the taps. Lens/zoom/HD are controlled " +
                 "in the system webcam preview notification.",
-            12f, Gx.Color.textMuted, gravity = Gravity.START
+            Gx.Type.bodySmall, Gx.Color.textSecondary, gravity = Gravity.START
         ).apply { setPadding(0, dp(14), 0, 0); setLineSpacing(0f, 1.3f) })
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(Gx.Space.lg), 0, 0)
         }
-        row.addView(chip("Open USB settings", active = true) { openUsbSettings() },
+        row.addView(primaryButton("Open USB settings") { openUsbSettings() },
             LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(spacer(dp(8)))
-        row.addView(chip("Refresh status") { refreshWebcamSheet() },
+        row.addView(spacer(dp(Gx.Space.sm)))
+        row.addView(secondaryButton("Refresh status") { refreshWebcamSheet() },
             LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(row)
     }
@@ -1356,33 +1686,36 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = rounded(Gx.Color.surface, Gx.Radius.xl, Gx.Color.border)
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(Gx.Space.xxl), dp(Gx.Space.xxl), dp(Gx.Space.xxl), dp(Gx.Space.xxl))
         }
-        panel.addView(label("GX6 CAM", 26f, Gx.Color.textPrimary, bold = true))
-        panel.addView(label(getString(R.string.permission_title), 17f,
-            Gx.Color.brandGreenBright, bold = true).apply { setPadding(0, dp(12), 0, dp(8)) })
-        panel.addView(label(getString(R.string.permission_body), 14f,
+        panel.addView(label("LENS GX6", Gx.Type.headline, Gx.Color.textPrimary, bold = true))
+        panel.addView(label(getString(R.string.permission_title), Gx.Type.bodyLarge,
+            Gx.Color.success, bold = true).apply {
+            setPadding(0, dp(Gx.Space.md), 0, dp(Gx.Space.sm))
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        })
+        panel.addView(label(getString(R.string.permission_body), Gx.Type.body,
             Gx.Color.textSecondary).apply { setLineSpacing(0f, 1.3f) })
-        panel.addView(chip(getString(R.string.permission_grant), active = true) {
+        panel.addView(primaryButton(getString(R.string.permission_grant)) {
             requestPermissions()
         }.apply {
-            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(20)
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(Gx.Space.xl)
             layoutParams = lp
         })
-        panel.addView(chip(getString(R.string.permission_settings)) {
+        panel.addView(secondaryButton(getString(R.string.permission_settings)) {
             try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:$packageName")))
-            } catch (_: Exception) { toast("Open Settings → Apps → GX6 Cam") }
+            } catch (_: Exception) { toast("Open Settings → Apps → Lens GX6") }
         }.apply {
-            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10)
+            val lp = LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(Gx.Space.md)
             layoutParams = lp
         })
-        panel.addView(label(getString(R.string.credit), 12f, Gx.Color.textMuted)
-            .apply { setPadding(0, dp(18), 0, 0) })
+        panel.addView(label(getString(R.string.credit), Gx.Type.caption,
+            Gx.Color.textSecondary).apply { setPadding(0, dp(Gx.Space.lg), 0, 0) })
         wrap.addView(panel, FrameLayout.LayoutParams(-1, -2).apply {
             gravity = Gravity.CENTER
-            leftMargin = dp(20); rightMargin = dp(20)
+            leftMargin = dp(Gx.Space.xl); rightMargin = dp(Gx.Space.xl)
         })
         return wrap
     }
@@ -1461,12 +1794,16 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private val hideZoom = Runnable { zoomPill.visibility = View.GONE }
-    private val hideStatus = Runnable { if (!recording) statusPill.visibility = View.GONE }
+    private val hideStatus = Runnable {
+        if (!recording && ::statusPill.isInitialized) statusPill.animateOutGone()
+    }
 
     private fun showStatus(text: String, hideAfterMs: Long = 2600) {
         runOnUiThread {
+            val wasHidden = statusPill.visibility != View.VISIBLE
             statusPill.text = text
             statusPill.visibility = View.VISIBLE
+            if (wasHidden) statusPill.animateIn()
             mainHandler.removeCallbacks(hideStatus)
             if (hideAfterMs > 0) mainHandler.postDelayed(hideStatus, hideAfterMs)
         }
@@ -1482,7 +1819,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val wasVideo = isVideoLike()
         mode = newMode
         refreshModeUi()
-        if (mode == Mode.WEBCAM) { refreshWebcamSheet(); webcamSheet.visibility = View.VISIBLE }
+        if (mode == Mode.WEBCAM) { refreshWebcamSheet(); showSheet(webcamSheet) }
         else if (::webcamSheet.isInitialized) webcamSheet.visibility = View.GONE
         overlay.showPortraitGuide = mode == Mode.PORTRAIT
         refreshMpBar()
@@ -1510,7 +1847,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun refreshModeUi() {
         for ((m, tv) in modeLabels) {
             val active = m == mode
-            tv.setTextColor(if (active) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt())
+            tv.setTextColor(if (active) 0xFFFFFFFF.toInt() else Gx.Color.hudTextDim)
+            tv.isSelected = active
+            tv.contentDescription = modeTitle(m) + " mode" +
+                if (active) ", selected" else ""
             tv.typeface = if (active)
                 android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,
                     android.graphics.Typeface.BOLD)
@@ -1523,7 +1863,15 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 android.graphics.drawable.GradientDrawable.RECTANGLE
             else android.graphics.drawable.GradientDrawable.OVAL
             cornerRadius = if (recording) dp(10).toFloat() else 0f
-            setColor(if (isVideoLike()) Gx.Color.brandRed else 0xFFFFFFFF.toInt())
+            setColor(if (isVideoLike()) Gx.Color.brandRedStrong else 0xFFFFFFFF.toInt())
+        }
+        if (::shutterButton.isInitialized) {
+            shutterButton.contentDescription = when {
+                recording -> "Stop recording"
+                mode == Mode.WEBCAM -> "Open USB webcam setup"
+                isVideoLike() -> "Start recording"
+                else -> "Take photo"
+            }
         }
         val lp = shutterInner.layoutParams as FrameLayout.LayoutParams
         val size = if (recording) dp(34) else dp(64)
@@ -1653,7 +2001,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         if (failedId != null && failedId in failedOpenIds &&
             failedId == lensOptions.firstOrNull { it.isMain }?.openCameraId) {
             synchronized(lock) { opening = false }
-            showStatus("Camera busy — close other camera apps and reopen GX6 Cam", 4200)
+            showCameraError("Camera is busy",
+                "Another app may be holding the camera. Close other " +
+                    "camera apps, then tap Retry.")
             return
         }
         if (failedId != null) failedOpenIds += failedId
@@ -1675,16 +2025,25 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             if (!hasCameraPermission()) return
             opening = true
         }
+        setCameraLoading(true)
         startBgThread()
         pickCamera()
         val id = caps?.cameraId ?: run {
-            opening = false; showStatus("No camera found on this device"); return
+            opening = false
+            showCameraError("No camera found",
+                "Lens GX6 couldn't find a camera on this device. " +
+                    "If another app is using it, close that app, then tap Retry.")
+            return
         }
         try {
             @Suppress("MissingPermission")
             cameraManager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
                     synchronized(lock) { cameraDevice = device; opening = false }
+                    setCameraLoading(false)
+                    if (::cameraStateCard.isInitialized)
+                        runOnUiThread { cameraStateCard.visibility = View.GONE }
+                    mainHandler.postDelayed({ maybeShowTip() }, 2500)
                     setupSizes()
                     createSession()
                     refreshLensPills()
@@ -1734,6 +2093,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     private fun closeCamera() {
+        setCameraLoading(false)
         synchronized(lock) {
             try { session?.close() } catch (_: Exception) {}
             session = null
@@ -1852,7 +2212,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val surfaces = mutableListOf(previewSurface)
         if (isVideoLike()) {
             if (!prepareRecorder()) {
-                showStatus("Video setup failed on this camera")
+                showCameraError("Video setup failed",
+                    "This camera refused the video settings. Tap " +
+                        "Retry, or choose a smaller video quality " +
+                        "in Settings.")
                 return
             }
             mediaRecorder?.surface?.let { surfaces += it }
@@ -1872,7 +2235,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         showStatus("Preview lowered for this phone — capture stays full size")
                         setupSizes(); createSession()
                     } else {
-                        showStatus("Camera session failed — try flipping camera")
+                        showCameraError("Camera session failed",
+                            "The preview couldn't start on this lens. " +
+                                "Tap Retry, or flip to the other camera " +
+                                "with the ⟲ button.")
                     }
                 }
             }
@@ -2108,7 +2474,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun onShutter() {
         if (mode == Mode.WEBCAM) {
-            refreshWebcamSheet(); webcamSheet.visibility = View.VISIBLE
+            refreshWebcamSheet(); showSheet(webcamSheet)
         } else if (isVideoLike()) {
             if (recording) stopRecording() else startRecording()
         } else {
@@ -2405,6 +2771,12 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         if (lastCapture == null) lastCapture = recent.firstOrNull()
         if (!::galleryThumb.isInitialized) return
         val latest = recent.firstOrNull()
+        runOnUiThread {
+            if (::galleryEmpty.isInitialized)
+                galleryEmpty.visibility = if (latest == null) View.VISIBLE else View.GONE
+            galleryThumb.contentDescription = if (latest == null) "No captures yet"
+                else "Last capture — tap to view, long-press to share"
+        }
         if (latest != null) {
             lastCapture = latest
             loadThumbnail(latest, galleryThumb)
@@ -2425,7 +2797,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     BitmapFactory.decodeFile(file.absolutePath, opts)
                 }
             } catch (_: Exception) { null }
-            if (bmp != null) runOnUiThread { into.setImageBitmap(bmp) }
+            if (bmp != null) runOnUiThread {
+                into.setImageBitmap(bmp)
+                into.alpha = 0f
+                into.animate().alpha(1f).setDuration(Gx.Motion.sheetMs).start()
+            }
         }.start()
     }
 
@@ -2511,6 +2887,11 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     }
 
     // ------------------------------------------------- in-app updater (v1.4)
+    /** Dialog theme matching the chosen appearance (GX §12). */
+    private fun dialogTheme(): Int =
+        if (Gx.light) R.style.Theme_GX6Cam_Dialog_Light
+        else R.style.Theme_GX6Cam_Dialog
+
     private fun currentVersion(): String = try {
         @Suppress("DEPRECATION")
         packageManager.getPackageInfo(packageName, 0).versionName
@@ -2598,17 +2979,17 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         when {
                             !UpdateLogic.isNewer(release.version, currentVersion()) ->
                                 setUpdateStatus(
-                                    "You're up to date — GX6 Cam ${currentVersion()} " +
+                                    "You're up to date — Lens GX6 ${currentVersion()} " +
                                         "is the latest version."
                                 )
                             release.apk == null -> setUpdateStatus(
-                                "GX6 Cam ${release.version} is out, but no APK was " +
+                                "Lens GX6 ${release.version} is out, but no APK was " +
                                     "attached to the release yet. Try again later, or " +
                                     "download it from GitHub Releases."
                             )
                             else -> {
                                 setUpdateStatus(
-                                    "Update available: GX6 Cam ${release.version} " +
+                                    "Update available: Lens GX6 ${release.version} " +
                                         "(you have ${currentVersion()})."
                                 )
                                 showUpdatePrompt(release)
@@ -2632,7 +3013,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         if (recording) { pendingUpdatePrompt = release; return }
         val notes = UpdateLogic.notesSummary(release.notes)
         val message = buildString {
-            append("You have GX6 Cam ${currentVersion()}. ")
+            append("You have Lens GX6 ${currentVersion()}. ")
             append("Version ${release.version} is available.")
             if (notes.isNotBlank()) append("\n\n").append(notes)
             append(
@@ -2642,14 +3023,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             )
         }
         updateDialogShowing = true
-        AlertDialog.Builder(this)
-            .setTitle("Update available — GX6 Cam ${release.version}")
+        AlertDialog.Builder(this, dialogTheme())
+            .setTitle("Update available — Lens GX6 ${release.version}")
             .setMessage(message)
             .setPositiveButton("Download & install") { _, _ -> downloadAndInstall(release) }
             .setNegativeButton("Later") { _, _ ->
                 prefs.edit().putString("dismissedUpdateVersion", release.version).apply()
                 setUpdateStatus(
-                    "GX6 Cam ${release.version} is available whenever you're " +
+                    "Lens GX6 ${release.version} is available whenever you're " +
                         "ready — tap “Check for updates” to get it."
                 )
             }
@@ -2666,24 +3047,31 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
-            layoutParams = LinearLayout.LayoutParams(-1, dp(8))
+            progressTintList = ColorStateList.valueOf(Gx.Color.success)
+            progressBackgroundTintList =
+                ColorStateList.valueOf(Gx.Color.surfaceElevated)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(6))
+            contentDescription = "Update download progress"
         }
-        val pctLabel = label("Starting download…", 14f, Gx.Color.textSecondary,
-            gravity = Gravity.START).apply { setPadding(0, dp(10), 0, 0) }
+        val pctLabel = label("Starting download…", Gx.Type.body, Gx.Color.textSecondary,
+            gravity = Gravity.START).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(0, dp(Gx.Space.md), 0, 0)
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(4))
+            setPadding(dp(Gx.Space.xxl), dp(Gx.Space.lg), dp(Gx.Space.xxl), dp(Gx.Space.xs))
             addView(bar)
             addView(pctLabel)
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Downloading GX6 Cam ${release.version}")
+        val dialog = AlertDialog.Builder(this, dialogTheme())
+            .setTitle("Downloading Lens GX6 ${release.version}")
             .setView(box)
             .setCancelable(false)
             .setNegativeButton("Cancel") { _, _ -> downloadCancelled = true }
             .create()
         dialog.show()
-        setUpdateStatus("Downloading GX6 Cam ${release.version}…")
+        setUpdateStatus("Downloading Lens GX6 ${release.version}…")
 
         // Basename only, whatever the release asset is called.
         val safeName = asset.name.substringAfterLast('/').substringAfterLast('\\')
@@ -2712,7 +3100,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 if (isFinishing || isDestroyed) return@post
                 when {
                     downloadCancelled -> setUpdateStatus(
-                        "Download cancelled. You're still on GX6 Cam " +
+                        "Download cancelled. You're still on Lens GX6 " +
                             "${currentVersion()} — tap “Check for updates” any " +
                             "time to try again."
                     )
@@ -2726,7 +3114,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     }
                     canInstallPackages() -> {
                         setUpdateStatus(
-                            "Downloaded GX6 Cam ${release.version}. Android's " +
+                            "Downloaded Lens GX6 ${release.version}. Android's " +
                                 "installer is open — tap Install to finish updating."
                         )
                         launchInstaller(file)
@@ -2737,8 +3125,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                         // installer — no second download.
                         pendingInstallFile = file
                         setUpdateStatus(
-                            "Downloaded GX6 Cam ${release.version}. Android " +
-                                "needs your OK before GX6 Cam can install it."
+                            "Downloaded Lens GX6 ${release.version}. Android " +
+                                "needs your OK before Lens GX6 can install it."
                         )
                         showInstallPermissionDialog(release)
                     }
@@ -2753,14 +3141,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun showInstallPermissionDialog(release: ReleaseInfo) {
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, dialogTheme())
             .setTitle("One Android OK needed")
             .setMessage(
-                "GX6 Cam ${release.version} is downloaded and ready. Android " +
+                "Lens GX6 ${release.version} is downloaded and ready. Android " +
                     "doesn't let apps installed outside Google Play update " +
                     "themselves until you allow it once:\n\n" +
                     "On the next screen, turn on “Allow from this source” for " +
-                    "GX6 Cam, then come back — the install will continue " +
+                    "Lens GX6, then come back — the install will continue " +
                     "where it left off. You can turn it off again any time in " +
                     "Android Settings."
             )
@@ -2777,14 +3165,14 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     awaitingInstallPermission = false
                     setUpdateStatus(
                         "Couldn't open Android Settings from here. Open " +
-                            "Settings → Apps → GX6 Cam → Install unknown apps, " +
+                            "Settings → Apps → Lens GX6 → Install unknown apps, " +
                             "allow it, then tap “Check for updates” again."
                     )
                 }
             }
             .setNegativeButton("Not now") { _, _ ->
                 setUpdateStatus(
-                    "GX6 Cam ${release.version} is downloaded but not " +
+                    "Lens GX6 ${release.version} is downloaded but not " +
                         "installed. Tap “Check for updates” when you're ready."
                 )
             }
@@ -2799,7 +3187,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 // Belt and braces for installers that read the grant
                 // from ClipData instead of the intent flag.
-                clipData = ClipData.newRawUri("GX6 Cam update", uri)
+                clipData = ClipData.newRawUri("Lens GX6 update", uri)
             }
             startActivity(intent)
         } catch (e: Exception) {
@@ -2815,7 +3203,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         private const val TAG = "GX6Cam"
         // Keep in step with versionName in build-apk.sh and
         // app/build.gradle.kts (only used if PackageManager fails).
-        private const val FALLBACK_VERSION = "1.4"
+        private const val FALLBACK_VERSION = "1.5"
         private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000 // 6 hours
     }
 }

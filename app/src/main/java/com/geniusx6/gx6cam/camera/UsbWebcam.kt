@@ -1,4 +1,4 @@
-// GX6 Cam — USB webcam (UVC gadget) detection, honestly.
+// Lens GX6 — USB webcam (UVC gadget) detection, honestly.
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 //
 // The truth about phone-as-webcam over USB: presenting the phone to a
@@ -7,7 +7,7 @@
 // normal third-party app can switch the USB function or feed the UVC
 // gadget — SELinux reserves /dev/video* for the system service, and
 // switching functions needs the privileged MANAGE_USB permission.
-// What GX6 Cam CAN do: detect whether this phone's maker enabled it
+// What Lens GX6 CAN do: detect whether this phone's maker enabled it
 // (ro.usb.uvc.enabled / DeviceAsWebcam service present), watch the USB
 // state live, release the camera when webcam mode starts, and walk the
 // user through the exact taps. On a Galaxy S26 (One UI 8.5+) that is:

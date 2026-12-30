@@ -1,8 +1,8 @@
-# GX6 Cam — signing
+# Lens GX6 — signing
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited. Same process
 as the other GX6 apps; each app gets its **own** keystore and alias —
-never reuse the GX6 Remote key for GX6 Cam.
+never reuse the GX6 Remote key for Lens GX6.
 
 ## Debug vs release
 
@@ -68,7 +68,7 @@ Distribution paths that remove the warning properly:
 1. **Google Play Console** — developer account (one-off US$25),
    upload an AAB signed with the release/upload key, enrol in Play
    App Signing, internal testing → production. Complete the
-   data-safety form honestly (GX6 Cam: no account, no tracking,
+   data-safety form honestly (Lens GX6: no account, no tracking,
    photos stay on device unless the user shares them; internet is
    used only for the GitHub update check/download).
 2. **F-Droid** — the app builds from source with free tools (Kotlin,

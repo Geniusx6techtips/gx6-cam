@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GX6 Cam dark theme. Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
+<!-- Lens GX6 themes. Dark-first: the viewfinder is always dark glass
+     over the preview; sheets/cards/dialogs follow the appearance
+     chosen in Settings (System / Dark / Light).
+     Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited. -->
 <resources>
     <style name="Theme.GX6Cam" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/gx_bg_deep</item>
         <item name="android:statusBarColor">@color/gx_bg_deep</item>
         <item name="android:navigationBarColor">@color/gx_bg_deep</item>
-        <item name="android:colorAccent">@color/gx_brand_red</item>
-        <item name="android:colorPrimary">@color/gx_brand_red</item>
+        <item name="android:colorAccent">@color/gx_brand_green</item>
+        <item name="android:colorPrimary">@color/gx_brand_red_strong</item>
         <item name="android:colorBackground">@color/gx_bg</item>
         <item name="android:textColorPrimary">@color/gx_text_primary</item>
         <item name="android:textColorSecondary">@color/gx_text_secondary</item>
@@ -17,8 +20,14 @@
     </style>
     <style name="Theme.GX6Cam.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@color/gx_surface</item>
-        <item name="android:colorAccent">@color/gx_brand_green_bright</item>
+        <item name="android:colorAccent">@color/gx_brand_green</item>
         <item name="android:textColorPrimary">@color/gx_text_primary</item>
         <item name="android:textColorSecondary">@color/gx_text_secondary</item>
+    </style>
+    <style name="Theme.GX6Cam.Dialog.Light" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/gx_light_surface</item>
+        <item name="android:colorAccent">@color/gx_light_primary</item>
+        <item name="android:textColorPrimary">@color/gx_light_text_primary</item>
+        <item name="android:textColorSecondary">@color/gx_light_text_secondary</item>
     </style>
 </resources>

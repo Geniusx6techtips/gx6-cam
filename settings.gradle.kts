@@ -1,4 +1,4 @@
-// GX6 Cam. Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
+// Lens GX6. Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.
 pluginManagement {
     repositories {
         google()
@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "GX6Cam"
+rootProject.name = "LensGX6"
 include(":app")

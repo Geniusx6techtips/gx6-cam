@@ -1,4 +1,4 @@
-// GX6 Camera Layer SDK — Android library module (optional; see README.md
+// Lens GX6era Layer SDK — Android library module (optional; see README.md
 // "Option A — copy-in" for the zero-build-change route).
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence
 plugins {
@@ -11,7 +11,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        minSdk = 26 // Android 8.0+, same floor as GX6 Cam
+        minSdk = 26 // Android 8.0+, same floor as Lens GX6
     }
 
     compileOptions {

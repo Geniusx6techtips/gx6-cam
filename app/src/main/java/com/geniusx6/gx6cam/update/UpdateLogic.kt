@@ -1,4 +1,4 @@
-// GX6 Cam — in-app updater, pure logic (v1.4).
+// Lens GX6 — in-app updater, pure logic (v1.4).
 //
 // Version comparison, GitHub "latest release" JSON parsing, APK asset
 // selection and release-notes summarising. Deliberately free of Android
@@ -50,10 +50,10 @@ object UpdateLogic {
     fun isNewer(latest: String, current: String): Boolean =
         (compareVersions(latest, current) ?: 0) > 0
 
-    // Only the established GX6 Cam release naming counts:
+    // Only the established Lens GX6 release naming counts:
     // gx6-cam-vX.Y-release.apk (every release since v1.0), then any
     // other gx6-cam*.apk. A differently-named .apk on the release is
-    // never picked — it is not a GX6 Cam update. Only https download
+    // never picked — it is not a Lens GX6 update. Only https download
     // URLs count.
     fun selectApkAsset(assets: List<ReleaseAsset>): ReleaseAsset? {
         val apks = assets.filter {

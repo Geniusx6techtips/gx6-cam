@@ -1,8 +1,8 @@
-// GX6 Camera Layer SDK
+// Lens GX6era Layer SDK
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence (see ../LICENSE)
 //
 // The shared camera layer for GX6 apps: one colour pipeline, one
-// capture-size policy, and one share-sheet builder, so GX6 Cam,
+// capture-size policy, and one share-sheet builder, so Lens GX6,
 // GX6 Connect, the GX6 Video Editor and anything after them produce
 // photos that look like they came from the same hand. See sdk/README.md.
 package com.geniusx6.gx6cam.sdk
@@ -17,14 +17,14 @@ import com.geniusx6.gx6cam.colour.ColourProfiles
 typealias GxProfile = ColourProfiles.Profile
 
 /**
- * Entry point for the GX6 Camera Layer.
+ * Entry point for the Lens GX6era Layer.
  *
  * Free and unlimited: no account, no licence check, no network call,
  * no analytics. Everything here runs on-device.
  */
 object GxCameraLayer {
 
-    /** SDK version, bumped with the GX6 Cam changelog. */
+    /** SDK version, bumped with the Lens GX6 changelog. */
     const val VERSION = "1.0.0"
 
     // ------------------------------------------------------------------

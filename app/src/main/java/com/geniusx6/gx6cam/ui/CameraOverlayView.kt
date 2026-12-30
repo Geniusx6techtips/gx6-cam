@@ -1,4 +1,4 @@
-// GX6 Cam — preview overlay: rule-of-thirds grid, tap-focus ring and the
+// Lens GX6 — preview overlay: rule-of-thirds grid, tap-focus ring and the
 // Portrait centre-crop guide. Drawn, not faked: Portrait shows exactly the
 // 4:5 centre region that will be kept, with no synthetic blur promised.
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.

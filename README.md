@@ -1,27 +1,46 @@
-# GX6 Cam
+# Lens GX6
 
-![GX6 Cam icon](demo/icon-512.png)
+**Same app, new name Lens GX6** — formerly GX6 Cam. The package
+(`com.geniusx6.gx6cam`), signing key, GitHub repo (`gx6-cam`) and
+update asset name (`gx6-cam-vX.Y-release.apk`) are unchanged, so
+v1.5 installs in place over GX6 Cam and keeps your settings and
+media. Icon and credit are unchanged: GeniusX6 (Adhip Pandey).
+
+![Lens GX6 icon](demo/icon-512.png)
 
 Full-quality native camera for Android. Shoot at your phone's best, then
 share the **original file** to any app — TikTok, Instagram, YouTube Shorts,
 WhatsApp, anything — so the only compression is the one that app does on
-upload. No in-app-camera preview recording, no recompression by GX6 Cam.
+upload. No in-app-camera preview recording, no recompression by Lens GX6.
 
 **By GeniusX6 (Adhip Pandey) — free, unlimited.** No accounts, no ads,
 no watermarks, no feature locks.
 
-> GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, unofficial
+> Lens GX6 by GeniusX6 (Adhip Pandey) is an independent, unofficial
 > app. It is not affiliated with, endorsed by, or sponsored by
 > Apple, Google, Samsung, or any other company named here. All
 > product and company names are trademarks of their respective
 > owners and are used only to describe compatibility.
 
-## Features (v1.4)
+## Features (v1.5)
 
 - Native Kotlin + Camera2, no third-party app libraries (no
   CameraX/AndroidX; the Kotlin standard library is bundled — see
   [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)), ~900 KB APK
-- Dark GX UI (red / green / black), TextureView preview at the highest
+- **New name (v1.5)**: same app, new name **Lens GX6** (formerly
+  GX6 Cam) — in-place update, settings and media kept.
+- **Professional polish (v1.5)**: GX design system throughout —
+  consistent bars, cards, buttons, type and spacing; 48dp touch
+  targets and screen-reader labels; honest loading / empty / error
+  states (Opening camera indicator, plain-English error card with
+  Retry, clear no-captures state); one-time dismissible tips
+  (**Got it** / **Show next time**, reset in Settings → Help);
+  subtle animations that respect reduce-motion. Settings is tidied
+  into cards with **Appearance** (System / Dark / Light for
+  settings, cards and dialogs — the viewfinder stays dark over the
+  live preview), Help, What's new, About and licences. Camera,
+  updater and privacy behaviour unchanged from v1.4.
+- Dark-first GX UI (red / green / gx-black), TextureView preview at the highest
   stream the camera offers (falls back to a 1080p preview only if the
   phone can't run max preview + max capture together — capture stays full size)
 - Photo at maximum JPEG size; video at 4K (3840×2160, up to ~45 Mbps)
@@ -43,7 +62,7 @@ no watermarks, no feature locks.
   (200M 50M 24M 12M, selected highlighted, tap switches); choice
   remembered per lens.
 - **Device-scan recommendation**: model, lenses and MP options are
-  scanned and GX6 Cam recommends a balanced setup (24M balanced
+  scanned and Lens GX6 recommends a balanced setup (24M balanced
   where offered — 200M max detail stays one tap away — best main
   lens 1x, Natural colour) as a first-launch card and in Settings,
   one-tap **Apply Recommended**, choice remembered
@@ -51,7 +70,7 @@ no watermarks, no feature locks.
   - *Webcam* = native **USB UVC only** (no Wi-Fi/browser streaming):
     plug into a PC, tap the USB notification, choose **Webcam** —
     Windows sees a standard UVC camera with its built-in driver,
-    nothing to install on the PC. GX6 Cam detects support
+    nothing to install on the PC. Lens GX6 detects support
     (Android 14+ DeviceAsWebcam), shows live USB state and exact
     steps, and releases the camera when webcam mode starts. Honest
     limit: switching the USB function is a system job no normal app
@@ -76,7 +95,9 @@ no watermarks, no feature locks.
   colour-matrix stage without a GL pipeline; not faked).
 - Gallery thumbnail of the last capture (tap = view, long-press =
   share full-quality original via FileProvider)
-- Saves to `DCIM/GX6Cam` / `Movies/GX6Cam` in the gallery; the share
+- Saves to `DCIM/GX6Cam` / `Movies/GX6Cam` in the gallery (folder
+  names unchanged from GX6 Cam, so old and new captures stay
+  together); the share
   original lives in the app folder and is served read-only
 - Settings: colour profile, photo quality (100/95/88), video quality
   (4K Max / 4K / 1080p), all persisted
@@ -105,7 +126,7 @@ Get the latest version from GitHub Releases:
    match.
 2. Tap the downloaded file. Android will ask you to allow installs
    from your browser/files app once ("Install unknown apps") — allow
-   it, then tap **Install**. GX6 Cam is not on Google Play (yet), so
+   it, then tap **Install**. Lens GX6 is not on Google Play (yet), so
    this one-time OK is normal for a sideloaded app. Play Protect may
    also show an "unknown app" warning; release signing alone does not
    remove it. Only install if the checksum matches.
@@ -114,7 +135,7 @@ Android 8.0 or newer. Free and unlimited, no ads, no account.
 
 ### Updates
 
-From v1.4, GX6 Cam updates itself from GitHub Releases:
+From v1.4, Lens GX6 updates itself from GitHub Releases:
 
 - In the background it checks for a newer version at most once every
   6 hours, after the viewfinder is already up and never while you're
@@ -130,7 +151,7 @@ From v1.4, GX6 Cam updates itself from GitHub Releases:
   Android asks you to tap **Install** once. That one tap is an Android
   rule: sideloaded apps cannot install silently, and that's a good
   thing.
-- The first time, Android may also ask you to allow GX6 Cam to
+- The first time, Android may also ask you to allow Lens GX6 to
   install apps ("Allow from this source"). Allow it once and the
   install continues where it left off; you can turn it off again any
   time in Android Settings. Updates keep your settings and media —
@@ -145,14 +166,14 @@ documented step by step in [RELEASING.md](RELEASING.md).
 ## Privacy
 
 - **Your photos and videos never leave your phone** unless you share
-  them yourself. GX6 Cam has no accounts, no tracking and no
+  them yourself. Lens GX6 has no accounts, no tracking and no
   analytics.
 - Internet (added in v1.4) is used **only** to check GitHub Releases
-  for a newer GX6 Cam and to download that update. The check sends
+  for a newer Lens GX6 and to download that update. The check sends
   nothing about you or your phone beyond what any web request sends
-  (the app name/version in the User-Agent, e.g. `GX6-Cam/1.4`).
+  (the app name/version in the User-Agent, e.g. `Lens-GX6/1.5`).
 - The install permission exists only so Android can show its install
-  prompt for a downloaded GX6 Cam update; you can revoke it any time
+  prompt for a downloaded Lens GX6 update; you can revoke it any time
   in Android Settings.
 - Camera is required to shoot; the microphone is only for video
   sound (video records silent without it); storage permission is
@@ -175,7 +196,7 @@ over-saturated, over-sharpened default on many Android phones
    and highlight roll-off (white → 249, slope < 1 near white) so
    bright areas compress gently instead of clipping flat.
 3. **No sharpening pass, ever.** Part of the harsh Android look is
-   aggressive edge sharpening; GX6 Cam adds none of its own.
+   aggressive edge sharpening; Lens GX6 adds none of its own.
 
 Example, Natural: skin (198, 134, 105) → (193, 141, 114); neon green
 (0, 200, 0) → (41, 194, 32). Asserted in `tests/ColourProfilesTest.kt`
@@ -189,7 +210,7 @@ so the saved photo is the reference.
   Natural aims for a natural colour character comparable to what
   flagship phones produce, but any phone's final photo comes from
   its whole chain — sensor, lens, exposure/white-balance metering,
-  multi-frame HDR, noise reduction and tone mapping. GX6 Cam
+  multi-frame HDR, noise reduction and tone mapping. Lens GX6
   transforms pixels your phone already produced: it gets the colour
   character much closer, but cannot recover clipped detail, undo
   noise-reduction smearing, or match another phone's HDR in extreme
@@ -197,17 +218,17 @@ so the saved photo is the reference.
 - **Skin-tone protection is approximate.** A 4×5 matrix is global; it
   cannot select skin hues like a 3D LUT or HSL-selective edit. We
   desaturate red purity instead — effective, not face-aware.
-- **Android cannot replace other apps' cameras.** GX6 Cam can be your
+- **Android cannot replace other apps' cameras.** Lens GX6 can be your
   default camera app, but Instagram/WhatsApp/banking apps use their
   own in-app camera — no third-party app can swap itself in there.
-  Shoot in GX6 Cam, then share the original file (that's the point of
+  Shoot in Lens GX6, then share the original file (that's the point of
   the Share button).
 - **Baked-in sharpening stays.** We add none; we can't un-sharpen what
   the phone's ISP already did. RAW/DNG would bypass more of the
   phone's processing — roadmap, not a v1 claim (Settings shows whether
   your camera exposes RAW).
 
-## GX6 Camera Layer SDK
+## Lens GX6era Layer SDK
 
 `sdk/` is the reusable camera layer for other GX6 apps
 (`GxCameraLayer.kt`): profile application, highest-stream capture
@@ -217,11 +238,12 @@ photos that look like they came from the same hand. See
 
 ## The GX6 ecosystem
 
-GX6 Cam is one app in a family by GeniusX6 (Adhip Pandey): one design
+Lens GX6 is one app in a family by GeniusX6 (Adhip Pandey): one design
 system (black surfaces, GX red, GX green), one shared camera layer,
 and a free, accountless identity ("GX6 ID") based on a key on your
 device instead of a username/password on someone's server. The suite:
-**GX6 Remote** (control your PC), **GX6 Cam** (this app), **GX6
+**GX6 Remote** (control your PC), **Lens GX6** (this app,
+formerly GX6 Cam), **GX6
 Connect** (phone-to-phone calling), **GX6 Sentinel** (home-server
 watch), **GX6 Turbo** (fast local AI), **GX6 Assistant** (offline
 assistant), **GX6 Video Editor**. Sync, where an app needs it, is
@@ -242,7 +264,7 @@ No Gradle/Android Studio needed — JDK 17 + Kotlin + Android SDK 34:
 
 In this workspace the script defaults to `../.toolchains/`; elsewhere set
 `JAVA_HOME`, `KOTLINC` and `ANDROID_SDK_ROOT`. Gradle files are included
-for Android Studio (`com.geniusx6.gx6cam`, version 1.4, code 5, minSdk 26,
+for Android Studio (`com.geniusx6.gx6cam`, version 1.5, code 6, minSdk 26,
 targetSdk 34).
 
 Release signing: see `SIGNING.md`.
@@ -262,8 +284,9 @@ app/src/main/java/com/geniusx6/gx6cam/
   camera/UsbWebcam.kt      USB UVC webcam detection + steps
   colour/ColourProfiles.kt Natural / Vivid / Native colour science
   ui/GxTheme.kt            GX design tokens + view factories
+  ui/Tips.kt               one-time tip logic (tested)
   ui/CameraOverlayView.kt  grid, focus ring, Portrait crop guide
-sdk/                       GX6 Camera Layer SDK (see sdk/README.md)
+sdk/                       Lens GX6era Layer SDK (see sdk/README.md)
 tests/                     pure-JVM colour/SDK tests (./tests/run-tests.sh)
 tools/generate_icon.py     previous launcher-icon generator (see note in file)
 ECOSYSTEM.md               GX6 ID, app suite, sync, launcher/ROM roadmap
@@ -279,12 +302,12 @@ Licence: MIT, [LICENSE](LICENSE). Third-party notices:
 
 ## Legal
 
-GX6 Cam by GeniusX6 (Adhip Pandey) is an independent, unofficial
+Lens GX6 by GeniusX6 (Adhip Pandey) is an independent, unofficial
 app. It is not affiliated with, endorsed by, or sponsored by Apple,
 Google, Samsung, TikTok, Instagram, WhatsApp, YouTube, or any other
 company named here. All product and company names are trademarks of
 their respective owners and are used only to describe compatibility
-— for example, that GX6 Cam runs on Samsung Galaxy phones, or that
+— for example, that Lens GX6 runs on Samsung Galaxy phones, or that
 you can share an original file to a named app. Apple and iPhone are
 trademarks of Apple Inc., registered in the U.S. and other
 countries and regions. Android is a trademark of Google LLC.
@@ -292,9 +315,10 @@ Samsung and Galaxy are trademarks of Samsung Electronics. Windows
 is a trademark of Microsoft.
 
 Name protection is separate from the code licence: the MIT licence
-grants rights to the *code*, not to the *name*. "GX6 Cam" and the
-GeniusX6 name identify this project and its official releases;
-forks and commercial redistributions must not present themselves as
-GX6 Cam or imply endorsement by GeniusX6 (Adhip Pandey).
+grants rights to the *code*, not to the *name*. "Lens GX6"
+(formerly "GX6 Cam") and the GeniusX6 name identify this project
+and its official releases; forks and commercial redistributions
+must not present themselves as Lens GX6 or GX6 Cam, or imply
+endorsement by GeniusX6 (Adhip Pandey).
 
 Copyright (c) 2026 GeniusX6 (Adhip Pandey) — free, unlimited.

@@ -1,6 +1,50 @@
-# GX6 Cam — changelog
+# Lens GX6 — changelog
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
+
+## 1.5 — 2026-12-30
+
+**Same app, new name Lens GX6** (formerly GX6 Cam). Display name
+only: package (`com.geniusx6.gx6cam`), release signing key, GitHub
+repo (`gx6-cam`) and updater asset (`gx6-cam-vX.Y-release.apk`) are
+unchanged, so this installs in place over GX6 Cam and keeps
+settings and media. Icon unchanged; credit GeniusX6 (Adhip Pandey).
+Entries below 1.5 keep the old name they shipped under.
+
+Professional polish. GX design system throughout: consistent bars,
+cards, buttons, type scale and 4dp spacing; one primary (red) action
+per surface, green only for healthy/go/selected; 48dp minimum touch
+targets everywhere (top icons, lens pills, megapixel bar, mode
+carousel, chips, slider) with selected state and plain-English
+labels for screen readers, live-region status announcements, and
+dynamic shutter description (Take photo / Start recording / Stop).
+
+Settings tidied into cards: Recommended, This phone, Lenses,
+Controls, Photo size, USB webcam, Colour, Quality, **Appearance**
+(System / Dark / Light for settings, cards and dialogs — the
+viewfinder HUD stays dark glass over the live preview in both
+appearances), **Help**, Honest modes, Updates, What's new (now
+cards), About and Open-source licences in their own cards, version
+in the header.
+
+Honest states: "Opening camera…" loading pill (spinner + words),
+loading cards while lenses/photo sizes scan, empty states for the
+gallery thumbnail and Share-last-capture, and a plain-English error
+card with **Retry** when the camera is busy, not found, the session
+fails or video setup is refused — no raw error codes as the main
+message. One-time dismissible tips over the viewfinder (lenses,
+megapixels, focus/zoom, share-original, privacy): **Got it**
+dismisses for good, **Show next time** brings the tip back next
+launch; one per launch, never while recording or over a sheet;
+reset any time in Settings → Help. Subtle fade/rise sheet and card
+animations, press feedback and thumbnail fade-in, all respecting
+the system reduce-motion setting.
+
+Camera function, in-app updater and privacy are unchanged: internet
+is still used only for the GitHub update check/download, no
+tracking, no analytics, no accounts, and photos/videos never leave
+the phone unless you share them. Tip logic unit-tested
+(`tests/TipsTest.kt`).
 
 ## 1.4 — 2026-12-29
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GX6 Cam — run the pure-JVM colour/SDK/updater tests.
+# Lens GX6 — run the pure-JVM colour/SDK/updater tests.
 # Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence
 #
 # Uses the workspace toolchains when present; override with
@@ -57,3 +57,9 @@ trap 'rm -rf "$OUT"' EXIT
   tests/UpdateLogicTest.kt \
   -include-runtime -d "$OUT/update-tests.jar"
 "$JAVA_HOME/bin/java" -jar "$OUT/update-tests.jar"
+
+"$KOTLINC" \
+  app/src/main/java/com/geniusx6/gx6cam/ui/Tips.kt \
+  tests/TipsTest.kt \
+  -include-runtime -d "$OUT/tips-tests.jar"
+"$JAVA_HOME/bin/java" -jar "$OUT/tips-tests.jar"

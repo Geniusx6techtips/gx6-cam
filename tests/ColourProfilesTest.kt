@@ -1,4 +1,4 @@
-// GX6 Cam — pure-JVM tests for ColourProfiles + GxCameraLayer
+// Lens GX6 — pure-JVM tests for ColourProfiles + GxCameraLayer
 // Copyright (c) 2026 GeniusX6 (Adhip Pandey) — MIT licence
 //
 // No JUnit, no Android runtime: run with ./tests/run-tests.sh
@@ -221,11 +221,11 @@ fun main() {
             GxCameraLayer.profileFromName(null) == Profile.NATURAL)
 
     val uri = Uri.parse("content://com.geniusx6.gx6cam.fileprovider/photos/IMG_1.jpg")
-    val share = GxCameraLayer.buildShareIntent(uri, text = "Shot on GX6 Cam")
+    val share = GxCameraLayer.buildShareIntent(uri, text = "Shot on Lens GX6")
     check("share intent: ACTION_SEND + jpeg + stream + read grant",
         share.action == Intent.ACTION_SEND && share.type == "image/jpeg" &&
             share.extras[Intent.EXTRA_STREAM] == uri &&
-            share.extras[Intent.EXTRA_TEXT] == "Shot on GX6 Cam" &&
+            share.extras[Intent.EXTRA_TEXT] == "Shot on Lens GX6" &&
             share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     val chooser = GxCameraLayer.buildShareChooser(uri)
     check("share chooser wraps the share intent",

@@ -1,4 +1,4 @@
-# GX6 Cam — releasing a new version
+# Lens GX6 — releasing a new version
 
 Created by GeniusX6 (Adhip Pandey). Free and unlimited.
 
@@ -115,7 +115,7 @@ git check-ignore release-keystore/gx6-cam-release.keystore
 
 Tag must be `vX.Y.0` (existing style: `v1.3.0`, `v1.4.0` — the
 updater parses the version from the tag and treats `1.4.0` as equal
-to the installed `1.4`), title `GX6 Cam vX.Y.0 — <short summary>`,
+to the installed `1.4`), title `Lens GX6 vX.Y.0 — <short summary>`,
 and attach exactly these two files: `gx6-cam-vX.Y-release.apk` and
 `SHA256SUMS.txt`. The release-notes body is what users see
 summarised in the update prompt — start it with "Created by
@@ -128,7 +128,7 @@ With the GitHub CLI:
 ```bash
 gh release create vX.Y.0 \
   app/build/outputs/apk/release/gx6-cam-vX.Y-release.apk SHA256SUMS.txt \
-  --title "GX6 Cam vX.Y.0 — <short summary>" \
+  --title "Lens GX6 vX.Y.0 — <short summary>" \
   --notes-file release-notes.md
 ```
 
