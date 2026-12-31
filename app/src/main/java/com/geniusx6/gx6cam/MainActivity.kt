@@ -298,7 +298,9 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         // v1.4 updater: background GitHub check well after the
         // viewfinder is up. Throttled to once per 6 hours, silent
         // unless an update exists, never blocks preview/capture.
-        mainHandler.postDelayed({ backgroundUpdateCheck() }, 4_000)
+        if (BuildConfig.SELF_UPDATE_ENABLED) {
+            mainHandler.postDelayed({ backgroundUpdateCheck() }, 4_000)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1200,6 +1202,13 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         c.addView(label("Lens GX6 ${currentVersion()}", Gx.Type.body, Gx.Color.textPrimary,
             bold = true, gravity = Gravity.START))
         c.addView(label(
+            if (!BuildConfig.SELF_UPDATE_ENABLED)
+                "Updates come from F-Droid. This build has no " +
+                    "self-updater and no internet permission — Lens GX6 " +
+                    "works fully offline. No tracking, no analytics, " +
+                    "no accounts — your photos and videos never leave " +
+                    "this phone unless you share them."
+            else
             "Lens GX6 checks GitHub for a newer version in the " +
                 "background (at most once every 6 hours, never while " +
                 "you're recording) and only speaks up when one is " +
@@ -1230,7 +1239,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             layoutParams = lp
         }
         updateCheckChip = checkChip
-        c.addView(checkChip)
+        if (BuildConfig.SELF_UPDATE_ENABLED) c.addView(checkChip)
 
         c.addView(sectionTitle("WHAT'S NEW"))
         for (entry in Changelog.entries) {
@@ -2922,6 +2931,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     // while recording or while the permission overlay is showing —
     // it never covers or interrupts shooting.
     private fun backgroundUpdateCheck() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         if (updateBusy || updateDialogShowing) return
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("lastUpdateCheckMs", 0L) < UPDATE_CHECK_INTERVAL_MS) return
@@ -2963,6 +2973,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     // Manual check from Settings: bypasses the 6-hour throttle and
     // the "Later" dismissal, and always reports a result.
     private fun manualUpdateCheck() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) return
         if (updateBusy) return
         setUpdateBusy(true)
         setUpdateStatus("Checking for updates…")

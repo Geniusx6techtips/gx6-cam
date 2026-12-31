@@ -1,0 +1,10 @@
+Full-quality native camera for Android. Shoot at your phone's best, then share the original file to any app — so the only compression is the one that app does on upload. No recompression by Lens GX6.
+
+Native Kotlin + Camera2, no third-party app libraries. Photo at maximum JPEG size (including ultra-high-resolution sensor sizes where Android exposes them), video up to 4K where supported. Lens scan finds every real physical lens with clean zoom pills, megapixel selector remembered per lens, and a device-scan recommendation for a balanced setup. Modes: Slo-mo, Video, Photo, Portrait, Night and USB Webcam (native UVC where the phone supports it). Tap to focus/expose, pinch zoom, flash, white-balance lock, exposure slider, and Natural / Vivid / Native colour profiles — Native saves the sensor JPEG byte-for-byte. Honest modes: the app says plainly what your phone can and cannot do, with no faked features.
+
+Same app, new name Lens GX6 (formerly GX6 Cam) — installs in place, settings and media kept.
+
+Free and unlimited. No account, no ads, no watermarks, no feature locks, no tracking. The F-Droid build has no self-updater and no internet permission — it works fully offline, and photos and videos never leave your phone unless you share them.
+Created by GeniusX6 (Adhip Pandey).
+
+Lens GX6 by GeniusX6 (Adhip Pandey) is an independent, unofficial app. It is not affiliated with, endorsed by, or sponsored by Apple, Google, or Samsung. All product and company names are trademarks of their respective owners and are used only to describe compatibility.

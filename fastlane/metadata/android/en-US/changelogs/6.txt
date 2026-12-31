@@ -1,0 +1,1 @@
+Lens GX6 1.5 (formerly GX6 Cam): GX design polish, System/Dark/Light appearance, honest loading/empty/error states, one-time tips. F-Droid-ready build: self-updater compiled out, no internet permission — updates come from F-Droid. Settings and media kept. Free and unlimited, by GeniusX6 (Adhip Pandey).
